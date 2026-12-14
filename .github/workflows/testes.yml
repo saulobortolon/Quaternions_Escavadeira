@@ -18,6 +18,8 @@ jobs:
           git diff --exit-code -- colab local
       - name: Biblioteca × identidades de Graf × MuJoCo
         run: python ferramentas/valida_mujoco.py
+      - name: Fichas de máquina × dados publicados
+        run: python ferramentas/valida_ficha.py
       - name: Executa os notebooks locais
         run: |
           cd local

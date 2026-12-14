@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/saulobortolon/Quaternions_Escavadeira/modelos/esquema/ficha_escavadeira.schema.json",
+  "title": "Ficha de escavadeira (ficha-escavadeira/1)",
+  "description": "Geometria, massas, hidráulica, atrasos de comando, folgas e dados de validação de uma escavadeira, com a origem de cada valor. Unidades SI; ângulos em graus. Uma ficha com 'herda' é uma correção (JSON Merge Patch) sobre outra e só precisa conter o que muda.",
+  "type": "object",
+  "$defs": {
+    "numero": {"type": "number"},
+    "vetor": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 3},
+    "valor": {
+      "description": "Número, vetor, ou objeto com valor e procedência.",
+      "oneOf": [
+        {"type": "number"},
+        {"$ref": "#/$defs/vetor"},
+        {
+          "type": "object",
+          "required": ["valor"],
+          "properties": {
+            "valor": {"oneOf": [{"type": "number"}, {"$ref": "#/$defs/vetor"}]},
+            "fonte": {"type": "string"},
+            "faixa": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+            "nota": {"type": "string"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "secao": {
+      "description": "Seção com valores; 'fonte_padrao' vale para os valores sem fonte própria.",
+      "type": "object",
+      "properties": {"fonte_padrao": {"type": "string"}, "nota": {"type": "string"}}
+    },
+    "fonte": {
+      "type": "object",
+      "required": ["tipo", "ref"],
+      "properties": {
+        "tipo": {"enum": ["catalogo", "manual", "norma", "artigo", "software", "medicao", "ajuste", "estimativa", "hipotese"]},
+        "ref": {"type": "string"},
+        "url": {"type": "string"},
+        "nota": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "componente_massa": {
+      "type": "object",
+      "required": ["massa", "cm"],
+      "properties": {
+        "nome": {"type": "string"},
+        "massa": {"$ref": "#/$defs/valor"},
+        "cm": {"$ref": "#/$defs/valor"},
+        "caixa": {"$ref": "#/$defs/valor", "description": "dimensões [comprimento, largura, altura] da caixa equivalente, para estimar a inércia"},
+        "eixo_caixa": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2,
+                       "description": "dois pinos: o comprimento da caixa fica alinhado com a reta entre eles"},
+        "inercia": {"type": "array", "items": {"type": "number"}, "minItems": 6, "maxItems": 6,
+                    "description": "[Ixx, Iyy, Izz, Ixy, Ixz, Iyz] no centro de massa; substitui 'caixa'"},
+        "nota": {"type": "string"}
+      }
+    }
+  },
+  "required": ["formato", "id"],
+  "properties": {
+    "formato": {"const": "ficha-escavadeira/1"},
+    "id": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+    "herda": {"type": "string", "description": "id ou arquivo da ficha base"},
+    "maquina": {
+      "type": "object",
+      "properties": {
+        "fabricante": {"type": "string"}, "modelo": {"type": "string"}, "classe": {"type": "string"},
+        "configuracao": {"type": "string"}, "descricao": {"type": "string"}
+      }
+    },
+    "convencoes": {"type": "object", "additionalProperties": {"type": "string"}},
+    "fontes": {"type": "object", "additionalProperties": {"$ref": "#/$defs/fonte"}},
+    "geometria": {
+      "allOf": [{"$ref": "#/$defs/secao"}],
+      "properties": {
+        "material_rodante": {
+          "allOf": [{"$ref": "#/$defs/secao"}],
+          "properties": {
+            "bitola": {"$ref": "#/$defs/valor"}, "largura_sapata": {"$ref": "#/$defs/valor"},
+            "comprimento_contato": {"$ref": "#/$defs/valor"}, "comprimento_esteira": {"$ref": "#/$defs/valor"},
+            "altura_esteira": {"$ref": "#/$defs/valor"}, "altura_rolamento_giro": {"$ref": "#/$defs/valor"}
+          }
+        },
+        "estrutura_superior": {"allOf": [{"$ref": "#/$defs/secao"}]},
+        "pose_referencia": {"type": "object"},
+        "pinos": {
+          "type": "object",
+          "description": "nome -> [x, z] (ou [x, y, z]) no referencial do giro, na pose de referência",
+          "additionalProperties": {"$ref": "#/$defs/valor"}
+        },
+        "corpos": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["pai"],
+            "properties": {
+              "pai": {"type": "string"},
+              "junta": {"type": "string"},
+              "eixo": {"enum": ["y", "z"]},
+              "pivo": {"type": "string"},
+              "pinos": {"type": "array", "items": {"type": "string"}}
+            },
+            "additionalProperties": false
+          }
+        },
+        "fechamentos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["corpo_a", "corpo_b", "pino"],
+            "properties": {"corpo_a": {"type": "string"}, "corpo_b": {"type": "string"},
+                           "pino": {"type": "string"}, "nota": {"type": "string"}}
+          }
+        },
+        "ponta": {"type": "object", "required": ["corpo", "pino"]},
+        "cilindros": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["base", "haste", "diametro", "diametro_haste", "curso", "comprimento_recolhido"],
+            "properties": {
+              "quantidade": {"$ref": "#/$defs/valor"},
+              "base": {"type": "string"}, "haste": {"type": "string"},
+              "diametro": {"$ref": "#/$defs/valor"}, "diametro_haste": {"$ref": "#/$defs/valor"},
+              "curso": {"$ref": "#/$defs/valor"}, "comprimento_recolhido": {"$ref": "#/$defs/valor"}
+            }
+          }
+        }
+      }
+    },
+    "massas": {
+      "allOf": [{"$ref": "#/$defs/secao"}],
+      "properties": {
+        "massa_operacional": {"$ref": "#/$defs/valor"},
+        "corpos": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "object", "required": ["componentes"],
+               "properties": {"referencial": {"enum": ["chassi", "giro"]},
+                              "componentes": {"type": "array", "items": {"$ref": "#/$defs/componente_massa"}}}},
+              {"$ref": "#/$defs/componente_massa"}
+            ]
+          }
+        }
+      }
+    },
+    "hidraulica": {"allOf": [{"$ref": "#/$defs/secao"}]},
+    "comando": {
+      "allOf": [{"$ref": "#/$defs/secao"}],
+      "properties": {
+        "tempo_morto": {"$ref": "#/$defs/valor"},
+        "constante_tempo_piloto": {"$ref": "#/$defs/valor"},
+        "constante_tempo_carretel": {"$ref": "#/$defs/valor"},
+        "zona_morta": {"$ref": "#/$defs/valor"},
+        "histerese": {"$ref": "#/$defs/valor"},
+        "por_funcao": {"type": "object"}
+      }
+    },
+    "folgas": {"allOf": [{"$ref": "#/$defs/secao"}]},
+    "validacao": {"allOf": [{"$ref": "#/$defs/secao"}]}
+  }
+}

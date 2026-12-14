@@ -76,7 +76,39 @@ A folga do redutor, refletida pelo pinhão, é da mesma ordem. Já a **folga de 
 | 3 | **Hidráulica e não linearidades** | <ul><li>arquitetura escolhida (pilotagem hidráulica + *Load Sensing* ou *Negative Flow Control*)</li><li>bomba com limite de potência e divisão de vazão</li><li>válvula com zona morta, histerese e tempo morto de 0,1–0,6 s</li><li>pressões nas câmaras (β, mangueiras), vazamento</li><li>atrito de Stribeck nos cilindros e no giro</li><li>regeneração do braço</li><li>folgas em modelo reduzido, calibrado por um estudo offline de Lankarani-Nikravesh numa junta</li><li>estudo de caso do giro inspirado em Sepehri (1996)</li></ul> | Tempos de ciclo e velocidade de giro da ficha técnica; tempo morto de Yamamoto (2025); exercício com o dataset UCI |
 | 4 | **Treinador virtual** | <ul><li>contato com o solo e escavação</li><li>tombamento e escorregamento dinâmicos</li><li>métricas:<ul><li>margem de estabilidade;</li><li>uso do atrito;</li><li>picos de pressão e esforço nos pinos;</li><li>contagem de ciclos de fadiga (*rainflow*);</li><li>*jerk*;</li><li>impactos nas folgas;</li></ul></li><li>cenários máquina nova × gasta e teleoperação com latência (Lee 2019)</li><li>*replay* de operador real (FlywheelAI)</li><li>pontuação</li></ul> | Estatísticas de comando do dataset FlywheelAI |
 
-## 4. O que ainda depende de decisão ou de dados
-- **Máquina de referência:** escolher um modelo de 20 t com ficha técnica e tabela de elevação públicas.
-- **Arquitetura hidráulica:** *Load Sensing* ou *Negative Flow Control*, pilotagem hidráulica ou eletro-hidráulica. Deve ser coerente com a máquina escolhida.
-- **Folgas e tempos de válvula reais:** manuais de manutenção ou medições de uma máquina disponível, se houver. Sem eles, os valores ficam documentados como hipóteses e entram como faixas.
+## 4. Parâmetros do hydrasim e fichas de máquina
+
+### O que dá para aproveitar do hydrasim
+O [hydrasim](https://github.com/LoneWolfDog/hydrasim) (MIT) tem um arquivo de parâmetros para a classe PC200 e um documento que diz a origem de cada um (`docs/physics_constants.md`). Ele serve como **fonte de faixas da literatura**, não como dado de máquina.
+
+| Parâmetro do hydrasim | Uso na ficha | Motivo |
+|---|---|---|
+| zona morta 4–6% e histerese 3–4% da válvula; constante de tempo do carretel 12 ms | ✅ valor e faixa | Valores típicos de catálogo de válvulas proporcionais; o próprio hydrasim diz que não foram medidos |
+| atrito de Stribeck dos cilindros (3,5 kN estático, 2,2 kN de Coulomb, 8 kN·s/m) | ✅ valor e faixa | Ordem de grandeza coerente |
+| vazamento interno 10⁻¹³ m³/(s·Pa) | ✅ com faixa de 1,4·10⁻¹⁶ (novo, ISO 10100) a 10⁻¹² | A faixa importa mais do que o valor |
+| torque do freio de giro 65 kN·m | ✅ | Coerente com os 69,2 kN·m do prospecto da EC200D |
+| diâmetros de haste da PC200-8 | ✅ como estimativa | O prospecto da EC200D não traz as hastes |
+| β = 10⁸ Pa | ❌ | Escolha numérica: o próprio documento admite que deixa a frequência hidráulica 3,7 vezes mais baixa. A ficha usa 10⁹ Pa, com faixa de 3·10⁸ a 1,6·10⁹ |
+| geometria dos cilindros (`cyl_geom`) | ❌ | Documentada como "valor inicial não conferido". O braço fica fora da faixa empírica, a caçamba não tem quadrilátero e o cilindro da lança está do lado errado |
+| inércias concentradas (lança 8·10⁴ kg·m²) | ❌ | Inconsistentes com as próprias massas: 2500 kg a 2,85 m dão cerca de 2,7·10⁴ kg·m² |
+| tempo morto, folga de pinos e de giro | — | **O hydrasim não tem.** A "backlash" dele é a histerese do comando da válvula, não folga mecânica |
+
+### Fichas de máquina
+A escolha da máquina deixou de bloquear o projeto:
+- **Formato:** cada máquina é uma ficha JSON ([`modelos/fichas/FORMATO.md`](../modelos/fichas/FORMATO.md)) com geometria, massas, hidráulica, comando (atrasos e não linearidades), folgas e dados de validação. Cada valor tem fonte e faixa.
+- **Modelo:** o MuJoCo é gerado da ficha.
+- **Primeira ficha:** **Volvo EC200D**.
+  - **Do prospecto:** dimensões, massas da lança, do braço, da caçamba e do contrapeso, cilindros, bombas, pressões e giro.
+  - **Ajustado aos resultados publicados** (`ferramentas/ajusta_geometria.py`):
+    - posições dos pinos e quadrilátero da caçamba → faixas de trabalho, forças ISO 6015 e cursos;
+    - divisão de massa entre chassi e estrutura superior e CG da estrutura → pontos de tombamento da tabela ISO 10567;
+    - pinos do cilindro da lança → pontos hidráulicos da tabela.
+  - **Resultado:** faixas e forças com erro ≤ 3%; tabela de elevação com erro mediano de 2–3% ([relatório](validacao_volvo_ec200d.md)).
+- **Lições para os alunos:**
+  - o ajuste tem mais incógnitas do que dados, e a largura da faixa do braço não é determinada pelo prospecto (**identificabilidade**);
+  - o próprio prospecto tem inconsistências: duas massas para a caçamba de 0,8 m³ e colunas de alcance máximo da tabela de elevação 0,1–0,2 m além do envelope.
+
+## 5. O que ainda depende de decisão ou de dados
+- **Máquina de referência:** a EC200D é a primeira ficha. Outra máquina entra como outra ficha, sem mudar o código.
+- **Arquitetura hidráulica:** a EC200D tem pilotagem hidráulica a 3,9 MPa e *Load Sensing* com confluxo e prioridades. O limite de potência e a divisão de vazão ficam para o Notebook 3.
+- **Folgas e tempos de válvula reais:** continuam como faixas. Uma campanha de medição dos alunos numa máquina real (IMUs, pressões de pilotagem, relógio comparador nos pinos) viraria uma ficha derivada com `"tipo": "medicao"`.

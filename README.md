@@ -53,12 +53,21 @@ escavadeira/    biblioteca comum
   quaternion.py   álgebra, matrizes E e G, cinemática e dinâmica de Graf
   rnea.py         Newton-Euler recursivo da escavadeira, todo em quaternions
   sim.py          utilitários MuJoCo: rampa, atrito, carga, renderização, controle por taxa
+  ficha.py        leitura, herança, procedência e sorteio das fichas de máquina
+  geometria.py    cinemática plana do implemento (faixas de junta, envelope, braços de alavanca)
+  mjcf.py         gera o modelo MuJoCo a partir de uma ficha
+  comando.py      joystick -> carretel: histerese, tempo morto, linha piloto, zona morta
+  validacao.py    modelo × prospecto: faixas de trabalho, ISO 6015, tabela de elevação ISO 10567
 modelos/
-  escavadeira.xml escavadeira de ~20 t em MJCF: chassi livre, cilindros como tendões, válvulas de alívio
+  fichas/         fichas de máquina em JSON (formato em fichas/FORMATO.md)
+  esquema/        esquema JSON das fichas
+  escavadeira.xml protótipo genérico usado no Notebook 1
 ferramentas/
   fonte_XX_*.py   FONTE de cada notebook (gera as versões colab/ e local/)
   valida_mujoco.py  testes: identidades de Graf e RNEA × MuJoCo (precisão de máquina)
-referencias/    estudo crítico das referências
+  valida_ficha.py   testes: fichas válidas e modelo × dados publicados
+  ajusta_geometria.py  reconstrói pinos e massas a partir do prospecto (precisa de scipy)
+referencias/    estudo crítico das referências e relatórios de validação
 ```
 
 **Para editar um notebook, edite a fonte e regenere as duas versões:**
@@ -67,28 +76,38 @@ referencias/    estudo crítico das referências
 cd ferramentas && python fonte_01_quaternions.py
 ```
 
-O teste automático (GitHub Actions) verifica três coisas:
+O teste automático (GitHub Actions) verifica quatro coisas:
 - os notebooks estão em dia com as fontes;
 - a biblioteca reproduz o MuJoCo;
+- as fichas de máquina são válidas e o modelo gerado confere com os dados publicados;
 - todos os notebooks locais executam sem erro.
 
-## Modelo da máquina
+## Modelo da máquina: fichas em JSON
 
-Os parâmetros são típicos da classe de 20–22 t e **não correspondem a nenhum modelo comercial específico**.
+Cada máquina é descrita por uma **ficha JSON** com:
+- geometria dos pinos e massas;
+- hidráulica;
+- atrasos e não linearidades do comando;
+- folgas;
+- os dados publicados que servem para validar o modelo.
 
-| Elo | Massa | Comprimento |
-|---|---|---|
-| Chassi e esteiras | 7,5 t | — |
-| Superestrutura | 12 t | — |
-| Lança | 1,9 t | 5,7 m |
-| Braço | 0,95 t | 2,9 m |
-| Caçamba | 0,8 t, mais a carga | — |
+Cada valor traz a sua **fonte** (catálogo, norma, artigo, software, ajuste, estimativa ou hipótese) e uma **faixa** plausível. O modelo MuJoCo é **gerado** da ficha. Formato e regras: [`modelos/fichas/FORMATO.md`](modelos/fichas/FORMATO.md).
 
-Os cilindros hidráulicos são tendões espaciais entre pinos, e o comprimento do tendão é o curso do cilindro. A válvula de alívio é modelada como limite de força: 34,3 MPa × área do pistão.
+```python
+from escavadeira import sim
+m, d = sim.carregar(ficha="volvo_ec200d", rampa_deg=10, carga=1500)
+c = sim.ControleTaxa(m, d, ficha="volvo_ec200d")      # joystick com tempo morto, histerese e zona morta da ficha
+```
 
-Duas simplificações atuais:
-- a caçamba é acionada diretamente pelo cilindro, sem o quadrilátero articulado;
-- só as esteiras colidem com o solo.
+A primeira ficha é a **Volvo EC200D** (19,8 t), feita com os dados do prospecto do fabricante. As posições dos pinos e as massas que o prospecto não traz foram **ajustadas** aos resultados que ele publica. O modelo gerado reproduz:
+- as faixas de trabalho e as forças ISO 6015 com erro de até 3%;
+- a tabela de elevação ISO 10567 com erro mediano de 2–3%.
+
+Veja o relatório completo em [`referencias/validacao_volvo_ec200d.md`](referencias/validacao_volvo_ec200d.md).
+
+A ficha `volvo_ec200d_desgastada` herda a anterior e muda só folgas, vazamento, atrito e histerese: é o cenário "máquina gasta" do treinador.
+
+O Notebook 1 ainda usa o protótipo genérico `modelos/escavadeira.xml`, com caçamba de acionamento direto e parâmetros típicos da classe. Os próximos notebooks usam as fichas.
 
 ## Referências
 

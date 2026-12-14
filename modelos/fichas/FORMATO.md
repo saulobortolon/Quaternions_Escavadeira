@@ -1,0 +1,100 @@
+# Fichas de máquina (`ficha-escavadeira/1`)
+
+Uma ficha é um arquivo JSON com **tudo o que distingue uma escavadeira de outra**: geometria, massas, hidráulica, atrasos de comando, folgas e os dados publicados que servem para validar o modelo. O código não guarda números de máquina; ele lê uma ficha:
+
+```python
+from escavadeira import sim
+m, d = sim.carregar(ficha="volvo_ec200d")                 # modelo MuJoCo gerado da ficha
+c = sim.ControleTaxa(m, d, ficha="volvo_ec200d")          # joystick com os atrasos da ficha
+```
+
+- Esquema formal: [`../esquema/ficha_escavadeira.schema.json`](../esquema/ficha_escavadeira.schema.json) (JSON Schema 2020-12).
+- Leitura e verificação: `escavadeira/ficha.py`.
+- Geração do MJCF: `escavadeira/mjcf.py`.
+- Confronto com os dados publicados: `python ferramentas/valida_ficha.py`.
+
+## Convenções
+
+- **Unidades SI** (m, kg, s, N, Pa, m³), **ângulos em graus**.
+- **Referencial do chassi:** origem no solo, sobre o eixo de giro; x para a frente, y para a esquerda, z para cima.
+- **Referencial do giro:** origem no eixo de giro, no plano do rolamento.
+- **Pinos do implemento:** coordenadas `[x, z]` no referencial do giro, com a máquina parada na **pose de referência** (o plano de simetria é y = 0).
+  - É assim que se mede uma máquina real: fotografia lateral ou trena numa única pose.
+  - No modelo, essa pose corresponde a todos os ângulos de junta iguais a zero.
+
+## Valores e procedência
+
+Todo valor numérico pode ser escrito de duas formas:
+
+```json
+"bitola": 2.20,
+"tempo_morto": {"valor": 0.15, "faixa": [0.10, 0.60], "fonte": "yamamoto2025", "nota": "medido numa máquina de 13 t"}
+```
+
+- **`fonte`** aponta para a seção `fontes`. Sem `fonte`, vale a `fonte_padrao` da seção mais próxima.
+  - Toda fonte declara um **`tipo`**: `catalogo`, `manual`, `norma`, `artigo`, `software`, `medicao`, `ajuste`, `estimativa` ou `hipotese`.
+  - `f.resumo_procedencia()` conta os valores por tipo: mostra quanto do modelo é dado e quanto é suposição.
+- **`faixa`** é o intervalo plausível.
+  - `f.amostrar(rng, ["comando.*"])` sorteia dentro das faixas, o que serve para aleatorizar cenários e fazer análise de sensibilidade.
+  - A verificação acusa valores fora da própria faixa.
+
+## Seções
+
+| Seção | Conteúdo | Usada por |
+|---|---|---|
+| `maquina`, `convencoes`, `fontes` | identificação, convenções, referências | documentação, procedência |
+| `geometria.material_rodante` | bitola, sapata, comprimento de contato, alturas | contato com o solo, tombamento |
+| `geometria.estrutura_superior` | largura, raio traseiro, alturas | visual |
+| `geometria.pinos` | nome → `[x, z]` na pose de referência | corpos, sites, cilindros |
+| `geometria.corpos` | árvore: `pai`, `pivo` (pino da junta), `pinos` presos ao corpo | juntas e sites do MJCF |
+| `geometria.fechamentos` | laços fechados (quadrilátero da caçamba): dois corpos que compartilham um pino | `<connect>` |
+| `geometria.cilindros` | pinos de base e haste, diâmetros, curso, comprimento recolhido, quantidade | tendões com limites = curso |
+| `massas.corpos` | massa, CG e caixa equivalente (ou `inercia` explícita), por corpo ou por componentes | `<inertial>` |
+| `hidraulica` | arquitetura, fluido (β), bombas, funções (alívio, volumes mortos, ζ), motor de giro, vazamento, atritos | rigidez e amortecimento dos atuadores, forças máximas, velocidades |
+| `comando` | tempo morto, constantes de tempo (linha piloto e carretel), zona morta, histerese; `por_funcao` sobrepõe | `escavadeira/comando.py` |
+| `folgas` | folga diametral dos pinos (nova e limite de desgaste), folgas do giro | Notebook 3 (ainda não entram no MJCF) |
+| `validacao` | faixas de trabalho, forças ISO 6015, giro, tabela de elevação ISO 10567 | `ferramentas/valida_ficha.py` |
+
+### Regras da geometria
+
+- Cada corpo do implemento gira em torno do seu `pivo`, com o eixo perpendicular ao plano lateral.
+- Um pino listado em `pinos` fica preso a esse corpo.
+- Um cilindro aciona o corpo **de mesmo nome** (`lanca`, `braco`, `cacamba`).
+- Os limites das juntas **não** são dados: saem dos cilindros, que vão de `comprimento_recolhido` a `comprimento_recolhido + curso`. É assim na máquina real, em que o fim de curso do cilindro é o batente.
+- Corpos que não estão na cadeia até a `ponta` (balancim e biela) são passivos e fecham o laço por `fechamentos`.
+
+### Como as grandezas físicas viram parâmetros do MuJoCo
+
+- **Rigidez do óleo:** `k = n·β·(A²/V_cab + A_a²/V_haste)` a meio curso, com `V = volume_morto + área × curso/2`.
+- **Amortecimento:** `kv = 2ζ·√(k·m_ef)`. A massa efetiva `m_ef` vista pelo cilindro é calculada no próprio modelo, com o quadrilátero fechado.
+- **Força máxima:** pressão de alívio × área do pistão (avanço) e × área anular (retorno).
+- **Atrito do cilindro:** a parte viscosa vira o `damping` do tendão e a de Coulomb, o `frictionloss`.
+- **Velocidades máximas em vazio:** `vazão das bombas da função / área`. O limite de potência das bombas fica para o Notebook 3.
+
+## Herança: variantes de uma máquina
+
+Uma ficha com `"herda": "<id>"` contém **só o que muda** e é aplicada sobre a base como *JSON Merge Patch* (RFC 7386):
+
+- objetos se mesclam;
+- listas são substituídas;
+- `null` apaga.
+
+Exemplo: [`volvo_ec200d_desgastada.json`](volvo_ec200d_desgastada.json), a mesma máquina com folgas, vazamento e histerese de uma máquina gasta. Outros usos: outro braço, outra caçamba, a mesma máquina medida pelos alunos.
+
+## Fichas disponíveis
+
+| Ficha | O que é | Validação |
+|---|---|---|
+| `volvo_ec200d` | Volvo EC200D (19,8 t), lança 5,7 m, braço 2,9 m | [`referencias/validacao_volvo_ec200d.md`](../../referencias/validacao_volvo_ec200d.md) |
+| `volvo_ec200d_desgastada` | cenário "máquina gasta" sobre a anterior | herda a da base |
+
+## Como criar a ficha de outra máquina
+
+1. **Copie** `volvo_ec200d.json` e troque o `id`, a `maquina` e as `fontes`.
+2. **Preencha** com a ficha técnica da nova máquina:
+   - dimensões, massa operacional e massas dos componentes;
+   - cilindros (diâmetro e curso);
+   - bombas, pressões, giro;
+   - faixas de trabalho, forças e a tabela de elevação, em `validacao`.
+3. **Ajuste os pinos e as massas desconhecidas** com `ferramentas/ajusta_geometria.py`, adaptando os alvos. Se puder medir a máquina, use a medição, com `"tipo": "medicao"`.
+4. **Rode `python ferramentas/valida_ficha.py <id>`** até a validação ficar dentro das tolerâncias.

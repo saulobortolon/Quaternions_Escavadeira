@@ -1,0 +1,42 @@
+{
+  "formato": "ficha-escavadeira/1",
+  "id": "volvo_ec200d_desgastada",
+  "herda": "volvo_ec200d",
+  "maquina": {
+    "descricao": "Cenário 'máquina gasta' para o treinador: mesma EC200D, com folgas, vazamento, atrito e não linearidades de uma máquina com muitas horas e manutenção atrasada. Só o que muda está aqui; o resto vem de volvo_ec200d."
+  },
+  "fontes": {
+    "cenario_desgaste": {
+      "tipo": "hipotese",
+      "ref": "cenário didático: valores no extremo das faixas da ficha base ou além, para contraste com a máquina nova"
+    }
+  },
+  "hidraulica": {
+    "fluido": {
+      "modulo_volumetrico": {"valor": 5.0e8, "faixa": [3.0e8, 8.0e8], "fonte": "cenario_desgaste", "nota": "óleo com ar arrastado"}
+    },
+    "vazamento_interno": {"valor": 8.0e-13, "faixa": [3.0e-13, 2.0e-12], "fonte": "cenario_desgaste", "nota": "vedações gastas: ≈ 1,4 L/min a 30 MPa"},
+    "atrito_cilindros": {
+      "estatico": {"valor": 5500, "faixa": [4000, 8000], "fonte": "cenario_desgaste"},
+      "coulomb": {"valor": 3500, "faixa": [2500, 5000], "fonte": "cenario_desgaste"}
+    }
+  },
+  "comando": {
+    "zona_morta": {"valor": 0.08, "faixa": [0.06, 0.10], "fonte": "cenario_desgaste"},
+    "histerese": {"valor": 0.07, "faixa": [0.05, 0.09], "fonte": "cenario_desgaste", "nota": "deve ficar abaixo da zona morta"},
+    "por_funcao": {
+      "giro": {"zona_morta": {"valor": 0.07, "fonte": "cenario_desgaste"}, "histerese": {"valor": 0.06, "fonte": "cenario_desgaste"}}
+    }
+  },
+  "folgas": {
+    "pinos": {
+      "padrao": {
+        "folga_diametral": {"valor": 1.8e-3, "faixa": [1.2e-3, 2.5e-3], "fonte": "cenario_desgaste", "nota": "perto do limite de desgaste"}
+      }
+    },
+    "giro": {
+      "folga_engrenamento": {"valor": 1.5e-3, "faixa": [1.0e-3, 2.5e-3], "fonte": "cenario_desgaste"},
+      "folga_basculamento_rolamento": {"valor": 2.5e-3, "faixa": [2.0e-3, 3.5e-3], "fonte": "cenario_desgaste"}
+    }
+  }
+}

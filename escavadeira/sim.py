@@ -47,14 +47,30 @@ def quat_rampa(rampa_deg, direcao="lateral"):
         else np.array([np.cos(a), 0, np.sin(a), 0])
 
 
+def _numerico(m, nome, padrao):
+    try:
+        i = m.numeric(nome).id
+    except KeyError:
+        return padrao
+    a, n = m.numeric_adr[i], m.numeric_size[i]
+    v = m.numeric_data[a:a + n].copy()
+    return v[0] if n == 1 else v
+
+
 def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=None,
-             xml=XML_ESCAVADEIRA):
+             xml=XML_ESCAVADEIRA, ficha=None):
     """Compila o modelo e devolve (model, data) com a máquina apoiada no terreno.
 
+    ficha: id ou objeto Ficha (modelos/fichas/); se dada, o modelo é gerado dela
+    em vez de usar o arquivo xml.
     angulos_deg: dict opcional {"giro":..., "lanca":..., "braco":..., "cacamba":...}
-    (ângulos de junta em graus, relativos à pose de montagem do XML)."""
+    (ângulos de junta em graus, relativos à pose de referência do modelo)."""
     qr = quat_rampa(rampa_deg, direcao)
-    texto = pathlib.Path(xml).read_text()
+    if ficha is not None:
+        from .mjcf import gerar_mjcf
+        texto = gerar_mjcf(ficha)
+    else:
+        texto = pathlib.Path(xml).read_text()
     # geometria estática do mundo: a inclinação precisa estar no XML antes de compilar
     texto = texto.replace('<geom name="solo" type="plane"',
                           '<geom name="solo" quat="%.10g %.10g %.10g %.10g" type="plane"' % tuple(qr))
@@ -66,13 +82,35 @@ def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=No
     # chassi apoiado no plano inclinado: atitude = atitude da rampa
     d.qpos[3:7] = qr
     pos = np.zeros(3)
-    mujoco.mju_rotVecQuat(pos, np.array([0, 0, 0.46]), qr)
+    mujoco.mju_rotVecQuat(pos, np.array([0, 0, _numerico(m, "altura_chassi", 0.46)]), qr)
     d.qpos[0:3] = pos
     for j, a in (angulos_deg or {}).items():
         d.qpos[m.jnt_qposadr[m.joint(j).id]] = np.deg2rad(a)
+    fechar_cadeia(m, d)
     mujoco.mj_forward(m, d)
     travar_comandos(m, d)
     return m, d
+
+
+def fechar_cadeia(m, d, iteracoes=20):
+    """Ajusta as juntas passivas (balancim, biela) para fechar o quadrilátero da
+    caçamba depois de mudar os ângulos à mão (Newton sobre as restrições <connect>)."""
+    if m.neq == 0:
+        return
+    from .mjcf import _denso_efc
+    ativos = {"base", "giro", "lanca", "braco", "cacamba"}
+    passivos = [m.jnt_dofadr[j] for j in range(m.njnt) if m.joint(j).name not in ativos]
+    qadr = [m.jnt_qposadr[j] for j in range(m.njnt) if m.joint(j).name not in ativos]
+    if not passivos:
+        return
+    for _ in range(iteracoes):
+        mujoco.mj_forward(m, d)
+        eq = d.efc_type == mujoco.mjtConstraint.mjCNSTR_EQUALITY
+        r = d.efc_pos[eq]
+        if np.linalg.norm(r) < 1e-10:
+            break
+        G = _denso_efc(m, d)[eq][:, passivos]
+        d.qpos[qadr] -= np.linalg.lstsq(G, r, rcond=None)[0]
 
 
 def travar_comandos(m, d):
@@ -83,16 +121,36 @@ def travar_comandos(m, d):
 
 class ControleTaxa:
     """Joystick (−1..1 por eixo) -> velocidade -> referência integrada.
-    Inclui zona morta e limites de velocidade típicos da classe 20 t."""
+
+    Sem ficha: zona morta simples e velocidades típicas da classe 20 t.
+    Com ficha: as velocidades vêm do modelo gerado (vazão das bombas) e o
+    joystick passa pela cadeia de comando da ficha (histerese, tempo morto,
+    linha piloto, carretel e zona morta: ver escavadeira/comando.py)."""
     VMAX = np.array([0.9, 0.20, 0.25, 0.30])   # giro [rad/s]; cilindros [m/s]
 
-    def __init__(self, m, d, zona_morta=0.05):
+    def __init__(self, m, d, zona_morta=0.05, ficha=None, latencia_extra=0.0):
         self.m, self.d, self.zm = m, d, zona_morta
+        self.VMAX = np.asarray(_numerico(m, "vmax", self.VMAX), float)   # modelos gerados de ficha
+        self.cadeia = None
+        if ficha is not None:
+            from .comando import CadeiaComando
+            from .ficha import carregar_ficha
+            self.cadeia = CadeiaComando(carregar_ficha(ficha), m.opt.timestep, latencia_extra=latencia_extra)
+        # limites das referências: cursos dos cilindros (tendões com range)
+        self.lim = np.full((m.nu, 2), [-np.inf, np.inf])
+        for i in range(m.nu):
+            if m.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_TENDON:
+                t = m.actuator_trnid[i, 0]
+                if m.tendon_limited[t]:
+                    self.lim[i] = m.tendon_range[t]
 
     def aplicar(self, joystick, dt):
-        j = np.asarray(joystick, float)
-        j = np.where(np.abs(j) < self.zm, 0.0, j)
-        self.d.ctrl[:] += np.clip(j, -1, 1)*self.VMAX*dt
+        j = np.clip(np.asarray(joystick, float), -1, 1)
+        if self.cadeia is not None:
+            j = self.cadeia.passo(j)
+        else:
+            j = np.where(np.abs(j) < self.zm, 0.0, j)
+        self.d.ctrl[:] = np.clip(self.d.ctrl + j*self.VMAX*dt, self.lim[:, 0], self.lim[:, 1])
 
 
 class Renderizador:
