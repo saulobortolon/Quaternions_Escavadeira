@@ -58,6 +58,7 @@ escavadeira/    biblioteca comum
   mjcf.py         gera o modelo MuJoCo a partir de uma ficha
   comando.py      joystick -> carretel: histerese, tempo morto, linha piloto, zona morta
   validacao.py    modelo × prospecto: faixas de trabalho, ISO 6015, tabela de elevação ISO 10567
+  protecao.py     autodano: interferências, fim de curso, alívio, esforço lateral; assistente anticolisão
 modelos/
   fichas/         fichas de máquina em JSON (formato em fichas/FORMATO.md)
   esquema/        esquema JSON das fichas
@@ -66,6 +67,7 @@ ferramentas/
   fonte_XX_*.py   FONTE de cada notebook (gera as versões colab/ e local/)
   valida_mujoco.py  testes: identidades de Graf e RNEA × MuJoCo (precisão de máquina)
   valida_ficha.py   testes: fichas válidas e modelo × dados publicados
+  testa_protecao.py cenários de operação cuidadosa e descuidada × eventos de autodano
   ajusta_geometria.py  reconstrói pinos e massas a partir do prospecto (precisa de scipy)
 referencias/    estudo crítico das referências e relatórios de validação
 ```
@@ -76,10 +78,11 @@ referencias/    estudo crítico das referências e relatórios de validação
 cd ferramentas && python fonte_01_quaternions.py
 ```
 
-O teste automático (GitHub Actions) verifica quatro coisas:
+O teste automático (GitHub Actions) verifica cinco coisas:
 - os notebooks estão em dia com as fontes;
 - a biblioteca reproduz o MuJoCo;
 - as fichas de máquina são válidas e o modelo gerado confere com os dados publicados;
+- a proteção contra autodano detecta (ou evita) os danos dos cenários de teste;
 - todos os notebooks locais executam sem erro.
 
 ## Modelo da máquina: fichas em JSON
@@ -104,6 +107,27 @@ A primeira ficha é a **Volvo EC200D** (19,8 t), feita com os dados do prospecto
 - a tabela de elevação ISO 10567 com erro mediano de 2–3%.
 
 Veja o relatório completo em [`referencias/validacao_volvo_ec200d.md`](referencias/validacao_volvo_ec200d.md).
+
+### Proteção contra autodano
+
+O treinador precisa mostrar quando uma operação descuidada danifica a própria máquina:
+
+```python
+from escavadeira.protecao import MonitorDanos
+mon = MonitorDanos(m, d, "volvo_ec200d")
+# no laço: c.aplicar(joystick, dt); mujoco.mj_step(m, d); mon.passo()
+print(mon.relatorio())
+```
+
+O monitor registra quatro tipos de evento:
+- o implemento bate na esteira, na cabine, na estrutura ou na haste do cilindro da lança;
+- o cilindro chega ao batente rápido demais;
+- o alívio fica aberto por tempo demais;
+- o implemento sofre esforço lateral (varrer com o giro).
+
+Com `ControleTaxa(..., assistencia=True)` um assistente impede as interferências.
+
+Com a caçamba padrão da EC200D, a cabine fica **fora de alcance**, como mostra o raio mínimo de giro frontal de 3,65 m do prospecto. O dano realista é a caçamba bater na esteira ao girar com o implemento baixo. Detalhes em [`modelos/fichas/FORMATO.md`](modelos/fichas/FORMATO.md).
 
 A ficha `volvo_ec200d_desgastada` herda a anterior e muda só folgas, vazamento, atrito e histerese: é o cenário "máquina gasta" do treinador.
 

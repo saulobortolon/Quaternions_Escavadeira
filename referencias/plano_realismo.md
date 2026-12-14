@@ -108,6 +108,22 @@ A escolha da máquina deixou de bloquear o projeto:
   - o ajuste tem mais incógnitas do que dados, e a largura da faixa do braço não é determinada pelo prospecto (**identificabilidade**);
   - o próprio prospecto tem inconsistências: duas massas para a caçamba de 0,8 m³ e colunas de alcance máximo da tabela de elevação 0,1–0,2 m além do envelope.
 
+### Proteção contra autodano
+A máquina não pode se danificar por operação descuidada. Por isso a ficha ganhou formas de colisão (`geometria.colisao`) e a seção `protecao`, e a biblioteca ganhou `escavadeira/protecao.py`.
+
+**Achados geométricos** (varredura de todas as poses alcançáveis):
+- **Cabine:** a caçamba padrão não alcança a cabine. A menor folga é 0,6–0,9 m, coerente com o raio mínimo de giro frontal de 3,65 m do prospecto.
+- **Esteiras:** com o giro a ~30° e o implemento baixo e recolhido, a caçamba invade a esteira em até 0,34 m. É o autodano realista.
+- **Engate rápido** (+0,35 m na caçamba): a haste do cilindro da lança passa a ficar a 0,10 m, e a interferência com a esteira chega a 0,64 m.
+
+**Duas correções na física do controle por taxa (só nos modelos de ficha):**
+- **Anti-windup físico:** a referência fica no máximo `F_alívio/k` à frente da posição real, que é a compressão da coluna de óleo até abrir o alívio. Sem isso, a referência integrada "acumulava" movimento contra um obstáculo e o despejava depois. Também por isso a referência pode passar até `F_alívio/k` do batente: com a alavanca mantida no fim de curso, o pistão encosta e o alívio abre, como na máquina real.
+- **Amortecimento de fim de curso:** limita a velocidade **real** do cilindro, pela relação de regime do servo `v = (kp/kv)·(ref − pos)`, e não só a da referência. Resultado: a máquina nova chega ao batente da caçamba a 0,045 m/s, sem alerta, e a gasta chega a 0,15 m/s, com alerta.
+
+**Limitação:** o modelo é de corpos rígidos, então um impacto gera picos de momento irreais (MN·m em 2 ms). O momento lateral é filtrado com τ = 0,05 s, o 1º modo estimado da estrutura (~3 Hz). Modelar a flexibilidade da lança fica como extensão possível do Notebook 3.
+
+**Limiares:** são hipóteses com faixa. O momento lateral de alerta, 80 kN·m, fica logo acima do que o giro livre com a alavanca toda produz (~67 kN·m, perto do torque de giro do prospecto).
+
 ## 5. O que ainda depende de decisão ou de dados
 - **Máquina de referência:** a EC200D é a primeira ficha. Outra máquina entra como outra ficha, sem mudar o código.
 - **Arquitetura hidráulica:** a EC200D tem pilotagem hidráulica a 3,9 MPa e *Load Sensing* com confluxo e prioridades. O limite de potência e a divisão de vazão ficam para o Notebook 3.

@@ -38,5 +38,10 @@
       "folga_engrenamento": {"valor": 1.5e-3, "faixa": [1.0e-3, 2.5e-3], "fonte": "cenario_desgaste"},
       "folga_basculamento_rolamento": {"valor": 2.5e-3, "faixa": [2.0e-3, 3.5e-3], "fonte": "cenario_desgaste"}
     }
+  },
+  "protecao": {
+    "fim_de_curso": {
+      "fator_velocidade_residual": {"valor": 0.6, "faixa": [0.4, 0.9], "fonte": "cenario_desgaste", "nota": "amortecedores de fim de curso gastos"}
+    }
   }
 }

@@ -123,24 +123,44 @@ class ControleTaxa:
     """Joystick (−1..1 por eixo) -> velocidade -> referência integrada.
 
     Sem ficha: zona morta simples e velocidades típicas da classe 20 t.
-    Com ficha: as velocidades vêm do modelo gerado (vazão das bombas) e o
-    joystick passa pela cadeia de comando da ficha (histerese, tempo morto,
-    linha piloto, carretel e zona morta: ver escavadeira/comando.py)."""
+    Com ficha:
+    - as velocidades vêm do modelo gerado (vazão das bombas);
+    - o joystick passa pela cadeia de comando da ficha (histerese, tempo morto,
+      linha piloto, carretel e zona morta: ver escavadeira/comando.py);
+    - os cilindros têm amortecimento de fim de curso (protecao.fim_de_curso);
+    - assistencia=True liga a prevenção de interferência (escavadeira/protecao.py)."""
     VMAX = np.array([0.9, 0.20, 0.25, 0.30])   # giro [rad/s]; cilindros [m/s]
 
-    def __init__(self, m, d, zona_morta=0.05, ficha=None, latencia_extra=0.0):
+    def __init__(self, m, d, zona_morta=0.05, ficha=None, latencia_extra=0.0, assistencia=False):
         self.m, self.d, self.zm = m, d, zona_morta
         self.VMAX = np.asarray(_numerico(m, "vmax", self.VMAX), float)   # modelos gerados de ficha
-        self.cadeia = None
+        self.cadeia = self.assistente = None
+        self.amortecimento = None
         if ficha is not None:
             from .comando import CadeiaComando
             from .ficha import carregar_ficha
-            self.cadeia = CadeiaComando(carregar_ficha(ficha), m.opt.timestep, latencia_extra=latencia_extra)
+            ficha = carregar_ficha(ficha)
+            self.cadeia = CadeiaComando(ficha, m.opt.timestep, latencia_extra=latencia_extra)
+            if ficha.existe("protecao.fim_de_curso"):
+                self.amortecimento = (ficha["protecao.fim_de_curso.comprimento_amortecimento"],
+                                      ficha["protecao.fim_de_curso.fator_velocidade_residual"])
+            if assistencia:
+                from .protecao import Assistente
+                self.assistente = Assistente(m, d, ficha)
         # limites das referências: cursos dos cilindros (tendões com range)
         self.lim = np.full((m.nu, 2), [-np.inf, np.inf])
+        self.tendao = np.full(m.nu, -1)
+        # anti-windup: a referência fica a no máximo F_alívio/k da posição real
+        # (compressão da coluna de óleo até abrir o alívio); só para modelos de ficha
+        kp = m.actuator_gainprm[:, 0]
+        self.folga_ref = np.where(m.actuator_forcelimited.astype(bool) & (kp > 0) & (ficha is not None),
+                                  np.abs(m.actuator_forcerange).max(axis=1)/np.maximum(kp, 1e-9), np.inf)
+        # constante de tempo do servo de posição: τ = kv/kp (biasprm = [0, −kp, −kv])
+        self.tau_servo = np.where(kp > 0, -m.actuator_biasprm[:, 2]/np.maximum(kp, 1e-9), 0.0)
         for i in range(m.nu):
             if m.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_TENDON:
                 t = m.actuator_trnid[i, 0]
+                self.tendao[i] = t
                 if m.tendon_limited[t]:
                     self.lim[i] = m.tendon_range[t]
 
@@ -150,7 +170,43 @@ class ControleTaxa:
             j = self.cadeia.passo(j)
         else:
             j = np.where(np.abs(j) < self.zm, 0.0, j)
-        self.d.ctrl[:] = np.clip(self.d.ctrl + j*self.VMAX*dt, self.lim[:, 0], self.lim[:, 1])
+        if self.assistente is not None:
+            j = self.assistente.filtrar(j)
+        taxa = j*self.VMAX
+        pos = self.posicoes()
+        ref = np.clip(self.d.ctrl + taxa*dt, pos - self.folga_ref, pos + self.folga_ref)
+        if self.amortecimento is not None:
+            # Amortecimento de fim de curso: nos últimos Lc do curso o óleo de
+            # retorno passa por um orifício e a velocidade do cilindro cai para
+            # v_perm = vmax·(r + (1−r)·resto/Lc). No servo kp/kv a velocidade de
+            # regime é v = (kp/kv)·(ref − pos), então limitar ref − pos a
+            # v_perm·kv/kp limita a velocidade REAL (e não só a da referência,
+            # que se adianta à posição pelo atraso de seguimento).
+            Lc, r = self.amortecimento
+            for i, t in enumerate(self.tendao):
+                if t < 0 or taxa[i] == 0 or self.tau_servo[i] <= 0:
+                    continue
+                s = np.sign(taxa[i])
+                resto = self.lim[i, 1] - pos[i] if s > 0 else pos[i] - self.lim[i, 0]
+                v_perm = self.VMAX[i]*(r + (1 - r)*np.clip(resto/Lc, 0.0, 1.0))
+                passo = v_perm*self.tau_servo[i]
+                ref[i] = min(ref[i], pos[i] + passo) if s > 0 else max(ref[i], pos[i] - passo)
+        # A referência pode passar do batente até folga_ref: com a alavanca
+        # mantida no fim de curso o pistão encosta no batente e a pressão sobe
+        # até o alívio (como na máquina). Sem ficha, para no batente.
+        alem = np.where(np.isfinite(self.folga_ref), self.folga_ref, 0.0)
+        self.d.ctrl[:] = np.clip(ref, self.lim[:, 0] - alem, self.lim[:, 1] + alem)
+
+    def posicoes(self):
+        """Posição atual de cada atuador (ângulo da junta ou comprimento do tendão)."""
+        m, d = self.m, self.d
+        out = np.empty(m.nu)
+        for i in range(m.nu):
+            if self.tendao[i] >= 0:
+                out[i] = d.ten_length[self.tendao[i]]
+            else:
+                out[i] = d.qpos[m.jnt_qposadr[m.actuator_trnid[i, 0]]]
+        return out
 
 
 class Renderizador:

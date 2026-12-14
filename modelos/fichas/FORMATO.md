@@ -45,6 +45,7 @@ Todo valor numérico pode ser escrito de duas formas:
 | `maquina`, `convencoes`, `fontes` | identificação, convenções, referências | documentação, procedência |
 | `geometria.material_rodante` | bitola, sapata, comprimento de contato, alturas | contato com o solo, tombamento |
 | `geometria.estrutura_superior` | largura, raio traseiro, alturas | visual |
+| `geometria.colisao` | formas simplificadas para colisão: `capsula` entre dois pinos, `caixa` fixa no corpo, `caixa_eixo` alinhada a dois pinos | geoms `col_*` e pares de contato |
 | `geometria.pinos` | nome → `[x, z]` na pose de referência | corpos, sites, cilindros |
 | `geometria.corpos` | árvore: `pai`, `pivo` (pino da junta), `pinos` presos ao corpo | juntas e sites do MJCF |
 | `geometria.fechamentos` | laços fechados (quadrilátero da caçamba): dois corpos que compartilham um pino | `<connect>` |
@@ -53,6 +54,7 @@ Todo valor numérico pode ser escrito de duas formas:
 | `hidraulica` | arquitetura, fluido (β), bombas, funções (alívio, volumes mortos, ζ), motor de giro, vazamento, atritos | rigidez e amortecimento dos atuadores, forças máximas, velocidades |
 | `comando` | tempo morto, constantes de tempo (linha piloto e carretel), zona morta, histerese; `por_funcao` sobrepõe | `escavadeira/comando.py` |
 | `folgas` | folga diametral dos pinos (nova e limite de desgaste), folgas do giro | Notebook 3 (ainda não entram no MJCF) |
+| `protecao` | pares que não podem se tocar, distâncias de alerta, amortecimento e velocidades de fim de curso, tempos de alívio, momento lateral no pé da lança | `escavadeira/protecao.py`, `sim.ControleTaxa` |
 | `validacao` | faixas de trabalho, forças ISO 6015, giro, tabela de elevação ISO 10567 | `ferramentas/valida_ficha.py` |
 
 ### Regras da geometria
@@ -70,6 +72,23 @@ Todo valor numérico pode ser escrito de duas formas:
 - **Força máxima:** pressão de alívio × área do pistão (avanço) e × área anular (retorno).
 - **Atrito do cilindro:** a parte viscosa vira o `damping` do tendão e a de Coulomb, o `frictionloss`.
 - **Velocidades máximas em vazio:** `vazão das bombas da função / área`. O limite de potência das bombas fica para o Notebook 3.
+
+### Proteção contra autodano (`protecao`)
+
+O monitor (`escavadeira/protecao.py`, classe `MonitorDanos`) registra quatro tipos de evento. Cada evento tem o nível `alerta` ou `dano`.
+
+| Evento | O que mede | Parâmetros da ficha |
+|---|---|---|
+| `interferencia` | contato entre as formas de `geometria.colisao` listadas em `interferencias.pares` (caçamba × esteiras, cabine, estrutura, lança; braço × esteiras, cabine, estrutura). Também a caçamba encostando na haste exposta de um cilindro. | `pares`, `cilindros_expostos`, `raio_haste`, `forca_dano` |
+| `fim_de_curso` | velocidade do cilindro ao chegar ao batente | `velocidade_alerta`, `velocidade_dano` |
+| `alivio` | tempo seguido com a força no limite do alívio (alavanca mantida contra o batente ou contra a carga) | `tempo_alerta`, `tempo_dano` |
+| `esforco_lateral` | momento fora do plano no pino do pé da lança: varrer com o giro ou bater de lado. É filtrado com a constante de tempo da estrutura flexível. | `momento_alerta`, `momento_dano`, `constante_tempo_filtro` |
+
+Dois parâmetros mudam a dinâmica, e não só a contagem de eventos:
+- **Amortecimento de fim de curso:** nos últimos `comprimento_amortecimento` do curso, a velocidade do cilindro cai até `fator_velocidade_residual × vmax`. Numa máquina gasta o fator é maior, e o batente é atingido mais rápido.
+- **Assistente anticolisão** (`ControleTaxa(..., assistencia=True)`): reduz só os comandos que aproximam o implemento de uma interferência. Prevê a distância de parada `v·t_resposta + v²/2a`, com `a = desaceleracao_frenagem`, e escala o comando entre `distancia_alerta` e `distancia_minima`. É um recurso do treinador, inspirado nos limitadores de altura e de alcance do mercado. A EC200D de série não o tem.
+
+Os limiares são **hipóteses** (`"tipo": "hipotese"`) com faixa, à espera de dados do fabricante ou de medição.
 
 ## Herança: variantes de uma máquina
 

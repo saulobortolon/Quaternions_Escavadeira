@@ -117,6 +117,56 @@ class GeradorMJCF:
             v.append(self.f[f"hidraulica.funcoes.{nome}.bombas"]*Q/(c["n"]*c["A_cab"]))
         return np.array(v)
 
+    # ---------- colisão ----------
+    def formas_colisao(self):
+        """{nome: (corpo, texto do <geom>)} no referencial do corpo (pose de referência)."""
+        f, g = self.f, self.g
+        saida = {}
+        if not f.existe("geometria.colisao"):
+            return saida
+        estilo = 'contype="0" conaffinity="0" group="3" rgba="0.9 0.2 0.2 0.35"'
+        for nome, s in f["geometria.colisao"].items():
+            if not isinstance(s, dict) or "tipo" not in s:
+                continue
+            pre = f"geometria.colisao.{nome}"
+            corpo = s["corpo"]
+            origem = np.zeros(3) if corpo in ("giro", "chassi") else _xyz(g.pinos[g.corpos[corpo]["pivo"]])
+            if s["tipo"] == "capsula":
+                a, b = (_xyz(g.pinos[s[k]]) - origem for k in ("de", "para"))
+                geom = f'<geom name="col_{nome}" type="capsule" fromto="{_f(a)} {_f(b)}" size="{f[pre + ".raio"]:.4g}" {estilo}/>'
+            elif s["tipo"] == "caixa":
+                geom = (f'<geom name="col_{nome}" type="box" pos="{_f(np.asarray(f[pre + ".centro"]) - origem)}" '
+                        f'size="{_f(f[pre + ".meia"])}" {estilo}/>')
+            elif s["tipo"] == "caixa_eixo":
+                pa, pb = (_xyz(g.pinos[k]) for k in s["eixo"])
+                ax = (pb - pa)/np.linalg.norm(pb - pa)
+                nz = np.array([-ax[2], 0.0, ax[0]])
+                dv = f[pre + ".desvio"]
+                c = (pa + pb)/2 + dv[0]*ax + dv[1]*np.array([0, 1.0, 0]) + dv[2]*nz - origem
+                ang = -np.rad2deg(np.arctan2(ax[2], ax[0]))
+                geom = (f'<geom name="col_{nome}" type="box" pos="{_f(c)}" euler="0 {ang:.5g} 0" '
+                        f'size="{_f(f[pre + ".meia"])}" {estilo}/>')
+            else:
+                raise ValueError(f"{pre}: tipo '{s['tipo']}' desconhecido")
+            saida[nome] = (corpo, geom)
+        return saida
+
+    def pares_contato(self):
+        f = self.f
+        if not f.existe("protecao.interferencias.pares"):
+            return []
+        nomes = set(self.formas_colisao()) | {"rasto_e", "rasto_d", "esteira_e", "esteira_d"}
+        linhas = []
+        for a, b in f["protecao.interferencias.pares"]:
+            for x in (a, b):
+                if x not in nomes:
+                    raise ValueError(f"protecao.interferencias.pares: forma '{x}' não existe em geometria.colisao")
+            ga = a if a.startswith(("rasto", "esteira")) else f"col_{a}"
+            gb = b if b.startswith(("rasto", "esteira")) else f"col_{b}"
+            linhas.append(f'    <pair name="{a}__{b}" geom1="{ga}" geom2="{gb}" condim="3" '
+                          f'friction="0.3 0.3 0.005 0.0001 0.0001" solref="0.004 1"/>')
+        return linhas
+
     # ---------- XML ----------
     def xml(self, kv=None):
         f, g = self.f, self.g
@@ -145,6 +195,9 @@ class GeradorMJCF:
         site_de = {p: p for p in usados}
 
         filhos = {c: [k for k in g.ordem if g.corpos[k]["pai"] == c] for c in ["giro", *g.ordem]}
+        formas = self.formas_colisao()
+        geoms_giro = [geom for corpo_f, geom in formas.values() if corpo_f == "giro"]
+        geoms_chassi = [geom for corpo_f, geom in formas.values() if corpo_f == "chassi"]
 
         def corpo_xml(c, pai_origem, nivel):
             ind = "  "*nivel
@@ -157,6 +210,9 @@ class GeradorMJCF:
                 q = _xyz(g.pinos[p]) - piv
                 linhas.append(f'{ind}  <geom type="capsule" fromto="0 0 0 {_f(q)}" size="{r:.3g}"/>')
                 linhas.append(f'{ind}  <site name="{nome_site}" pos="{_f(q)}"/>')
+            for corpo_f, geom in formas.values():
+                if corpo_f == c:
+                    linhas.append(f"{ind}  {geom}")
             if c == g.ponta_corpo:
                 ps = [_xyz(g.pinos[p]) - piv for _, p in sites[c]]
                 for a, b in zip(ps, ps[1:]):
@@ -233,8 +289,9 @@ class GeradorMJCF:
       {self.inercial("chassi", np.zeros(3))}
       <geom class="esteira" name="esteira_e" type="box" size="{Lc/2:.4g} {sapata/2:.4g} {he/2:.4g}" pos="0 {bitola/2:.4g} {he/2:.4g}"/>
       <geom class="esteira" name="esteira_d" type="box" size="{Lc/2:.4g} {sapata/2:.4g} {he/2:.4g}" pos="0 {-bitola/2:.4g} {he/2:.4g}"/>
-      <geom type="box" size="{Le/2:.4g} {sapata/2:.4g} {he/2*0.8:.4g}" pos="0 {bitola/2:.4g} {he/2:.4g}" rgba="0.2 0.2 0.2 1"/>
-      <geom type="box" size="{Le/2:.4g} {sapata/2:.4g} {he/2*0.8:.4g}" pos="0 {-bitola/2:.4g} {he/2:.4g}" rgba="0.2 0.2 0.2 1"/>
+      <geom name="rasto_e" type="box" size="{Le/2:.4g} {sapata/2:.4g} {he/2*0.8:.4g}" pos="0 {bitola/2:.4g} {he/2:.4g}" rgba="0.2 0.2 0.2 1"/>
+      <geom name="rasto_d" type="box" size="{Le/2:.4g} {sapata/2:.4g} {he/2*0.8:.4g}" pos="0 {-bitola/2:.4g} {he/2:.4g}" rgba="0.2 0.2 0.2 1"/>
+{chr(10).join("      " + x for x in geoms_chassi)}
       <geom type="box" size="1.0 {bitola/2 - sapata/2:.4g} 0.2" pos="0 0 {he/2:.4g}" rgba="0.3 0.3 0.3 1"/>
       <body name="giro" pos="0 0 {hg:.6g}">
         <joint name="giro" type="hinge" axis="0 0 1" damping="{f['hidraulica.atrito_giro.viscoso']:.6g}" frictionloss="{f['hidraulica.atrito_giro.coulomb']:.6g}"/>
@@ -243,10 +300,14 @@ class GeradorMJCF:
         <geom type="box" size="0.3 {larg/2:.4g} {(1.3 - z_cp0)/2:.4g}" pos="{-(rtras - 0.3):.4g} 0 {(1.3 + z_cp0)/2:.4g}" rgba="0.3 0.3 0.3 1"/>
         <geom type="box" size="0.5 0.45 {(hcab - hg - 1.0)/2:.4g}" pos="0.75 0.75 {1.0 + (hcab - hg - 1.0)/2:.4g}" rgba="0.2 0.3 0.4 0.6"/>
 {chr(10).join(f'        <site name="{n}" pos="{_f(_xyz(g.pinos[p]))}"/>' for n, p in sites["giro"])}
+{chr(10).join("        " + x for x in geoms_giro)}
 {chr(10).join(implemento)}
       </body>
     </body>
   </worldbody>
+  <contact>
+{chr(10).join(self.pares_contato())}
+  </contact>
   <equality>
 {chr(10).join(conexoes)}
   </equality>

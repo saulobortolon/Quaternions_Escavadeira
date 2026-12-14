@@ -44,6 +44,10 @@
     },
     "iso10567": {"tipo": "norma", "ref": "ISO 10567: capacidade de elevação de escavadeiras hidráulicas"},
     "iso6015": {"tipo": "norma", "ref": "ISO 6015: forças de escavação de escavadeiras hidráulicas"},
+    "hipotese": {
+      "tipo": "hipotese",
+      "ref": "critério adotado pelos autores para o treinador, sem dado de fabricante; deve ser discutido com operadores e engenheiros de manutenção"
+    },
     "estimativa": {
       "tipo": "estimativa",
       "ref": "ordem de grandeza da classe de 20 t, escolhida pelos autores; a confirmar por manual de serviço ou medição"
@@ -126,6 +130,19 @@
         "curso": {"valor": 1.065, "fonte": "prospecto"},
         "comprimento_recolhido": 1.600
       }
+    },
+    "colisao": {
+      "fonte_padrao": "estimativa",
+      "nota": "envoltórias simples para detectar interferência; capsula entre pinos, caixa alinhada ao giro ou caixa alinhada a dois pinos (meia = semieixos; desvio = [ao longo, lateral, normal])",
+      "lanca_inferior": {"corpo": "lanca", "tipo": "capsula", "de": "pe_lanca", "para": "cil_braco_base", "raio": 0.30},
+      "lanca_superior": {"corpo": "lanca", "tipo": "capsula", "de": "cil_braco_base", "para": "ponta_lanca", "raio": 0.25},
+      "braco": {"corpo": "braco", "tipo": "capsula", "de": "cil_braco_haste", "para": "pino_cacamba", "raio": 0.22},
+      "cacamba": {"corpo": "cacamba", "tipo": "caixa_eixo", "eixo": ["pino_cacamba", "dente"],
+                  "meia": [0.78, 0.525, 0.42], "desvio": [-0.05, 0.0, -0.25],
+                  "nota": "largura de corte de 950 mm (prospecto) mais as chapas laterais"},
+      "cabine": {"corpo": "giro", "tipo": "caixa", "centro": [0.45, 0.77, 1.08], "meia": [0.75, 0.50, 0.83],
+                 "nota": "cabine à esquerda; topo a 2,91 m do solo (prospecto)"},
+      "estrutura": {"corpo": "giro", "tipo": "caixa", "centro": [-0.48, 0.0, 0.50], "meia": [1.78, 1.27, 0.50]}
     }
   },
 
@@ -255,6 +272,40 @@
       "raio_primitivo_coroa": {"valor": 0.50, "faixa": [0.45, 0.60]},
       "folga_basculamento_rolamento": {"valor": 1.0e-3, "faixa": [0.5e-3, 2.0e-3]},
       "diametro_rolamento": {"valor": 1.20, "faixa": [1.0, 1.4]}
+    }
+  },
+
+  "protecao": {
+    "fonte_padrao": "estimativa",
+    "nota": "o que o treinador considera dano ou abuso da própria máquina; 'alerta' ensina, 'dano' pontua contra",
+    "interferencias": {
+      "pares": [["cacamba", "cabine"], ["cacamba", "estrutura"], ["cacamba", "rasto_e"], ["cacamba", "rasto_d"],
+                ["cacamba", "lanca_inferior"], ["cacamba", "lanca_superior"],
+                ["braco", "cabine"], ["braco", "estrutura"], ["braco", "rasto_e"], ["braco", "rasto_d"]],
+      "cilindros_expostos": ["lanca"],
+      "raio_haste": {"valor": 0.06, "nota": "haste cromada do cilindro da lança: a caçamba fechada pode atingi-la"},
+      "distancia_alerta": {"valor": 0.40, "faixa": [0.2, 0.8]},
+      "distancia_minima": {"valor": 0.10, "faixa": [0.05, 0.2], "nota": "a assistência para o movimento aqui"},
+      "forca_dano": {"valor": 5.0e3, "faixa": [1.0e3, 2.0e4], "nota": "força de contato que conta como pancada"},
+      "desaceleracao_frenagem": {"valor": 1.0, "faixa": [0.5, 2.0], "nota": "m/s² no ponto que se aproxima; a assistência começa a frear a essa distância de parada"}
+    },
+    "fim_de_curso": {
+      "comprimento_amortecimento": {"valor": 0.04, "faixa": [0.02, 0.06], "nota": "o prospecto confirma o amortecimento, não o comprimento"},
+      "fator_velocidade_residual": {"valor": 0.20, "faixa": [0.1, 0.4], "nota": "fração da velocidade que sobra no fim do amortecimento"},
+      "velocidade_alerta": {"valor": 0.05, "faixa": [0.03, 0.10]},
+      "velocidade_dano": {"valor": 0.15, "faixa": [0.10, 0.25], "nota": "chegada ao batente acima disso danifica vedações, pinos e o próprio amortecedor"}
+    },
+    "alivio": {
+      "tempo_alerta": {"valor": 1.0, "faixa": [0.5, 2.0]},
+      "tempo_dano": {"valor": 5.0, "faixa": [3.0, 10.0], "nota": "alívio aberto transforma toda a potência em calor no óleo"}
+    },
+    "esforco_lateral": {
+      "fonte_padrao": "hipotese",
+      "nota": "momento fora do plano do implemento no pé da lança. Girando no ar com alavanca toda, o modelo chega a 67 kN·m (≈ torque de giro do prospecto, 69,2 kN·m); acima disso, algo empurra o implemento de lado (varrer com o giro, bater)",
+      "momento_alerta": {"valor": 8.0e4, "faixa": [7.0e4, 1.0e5]},
+      "momento_dano": {"valor": 1.4e5, "faixa": [1.0e5, 2.0e5]},
+      "constante_tempo_filtro": {"valor": 0.05, "faixa": [0.02, 0.1], "fonte": "estimativa",
+        "nota": "o modelo é de corpos rígidos e o contato dura ~2 ms, o que dá picos irreais de MN·m; a estrutura real é flexível (1º modo lateral do implemento ≈ 3 Hz, τ = 1/2πf ≈ 0,05 s) e o momento é filtrado em 1ª ordem antes dos limiares"}
     }
   },
 
