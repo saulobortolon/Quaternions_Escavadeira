@@ -1,0 +1,125 @@
+<!--
+  Escavadeira ~20 t para o treinador virtual (MuJoCo).
+  Convenção de quaternions do MuJoCo: [w x y z], rotação ativa corpo->mundo
+  (a mesma de Graf, x = q∘x'∘q̄, e do nosso escavadeira_quaternion.py).
+
+  - chassi com <freejoint>: qpos = [x y z | qw qx qy qz]; o MuJoCo integra o
+    quaternion da base exatamente como q̇ = ½ q∘ω' (Graf eq. 29).
+  - contato esteira-solo com atrito de Coulomb -> tombamento e escorregamento.
+  - cilindros hidráulicos = tendões espaciais entre pinos (comprimento = curso);
+    o MuJoCo calcula o braço de alavanca dy/dθ automaticamente.
+  - atuador "velocity" no tendão = válvula proporcional (comando de vazão);
+    forcerange = pressão de alívio × área do pistão.
+-->
+<mujoco model="escavadeira_20t">
+  <compiler angle="degree" autolimits="true"/>
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10"/>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <quality shadowsize="4096"/>
+  </visual>
+
+  <default>
+    <geom contype="0" conaffinity="0" density="0" rgba="0.95 0.7 0.1 1"/>
+    <default class="esteira">
+      <geom contype="1" conaffinity="1" friction="0.7 0.01 0.001" rgba="0.15 0.15 0.15 1"/>
+    </default>
+    <site size="0.06" rgba="0.8 0.1 0.1 1"/>
+    <tendon width="0.08" rgba="0.6 0.6 0.65 1"/>
+  </default>
+
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.45 0.38 0.28" rgb2="0.5 0.43 0.32" width="512" height="512"/>
+    <material name="solo" texture="grid" texrepeat="8 8"/>
+  </asset>
+
+  <worldbody>
+    <light pos="5 -5 12" dir="-0.3 0.3 -1" directional="true" castshadow="true"/>
+    <!-- plano do solo; a inclinação do terreno é ajustada em tempo de execução (geom_quat) -->
+    <geom name="solo" type="plane" size="40 40 0.1" material="solo" contype="1" conaffinity="1" friction="0.7 0.01 0.001"/>
+
+    <body name="chassi" pos="0 0 0.45">
+      <freejoint name="base"/>
+      <inertial pos="0 0 -0.1" mass="7500" diaginertia="5200 12500 15500"/>
+      <geom class="esteira" name="esteira_e" type="box" size="2.2 0.3 0.45" pos="0  1.15 0"/>
+      <geom class="esteira" name="esteira_d" type="box" size="2.2 0.3 0.45" pos="0 -1.15 0"/>
+      <geom type="box" size="1.2 0.85 0.2" pos="0 0 0.15" rgba="0.3 0.3 0.3 1"/>
+
+      <body name="giro" pos="0 0 0.55">
+        <joint name="giro" type="hinge" axis="0 0 1" damping="8000"/>
+        <inertial pos="-0.9 0 0.9" mass="12000" diaginertia="12000 24000 28000"/>
+        <geom type="box" size="2.0 1.3 0.5" pos="-0.6 0 0.6"/>
+        <geom type="box" size="0.5 0.45 0.55" pos="0.6 0.7 1.6" rgba="0.2 0.3 0.4 0.6"/>
+        <site name="cil_lanca_base" pos="1.1 0 0.35"/>
+
+        <body name="lanca" pos="0.3 0 0.9" euler="0 -20 0">
+          <joint name="lanca" type="hinge" axis="0 1 0" range="-60 45" damping="6000"/>
+          <inertial pos="2.6 0 0.3" mass="1900" diaginertia="155 5222 5222"/>
+          <geom type="capsule" fromto="0 0 0  2.8 0 0.55" size="0.3"/>
+          <geom type="capsule" fromto="2.8 0 0.55  5.7 0 0" size="0.25"/>
+          <site name="cil_lanca_ponta" pos="2.3 0 -0.1"/>
+          <site name="cil_braco_base"  pos="3.2 0 0.9"/>
+
+          <body name="braco" pos="5.7 0 0" euler="0 60 0">
+            <joint name="braco" type="hinge" axis="0 1 0" range="20 150" damping="3000"/>
+            <inertial pos="1.3 0 0" mass="950" diaginertia="40 670 670"/>
+            <geom type="capsule" fromto="-0.6 0 0.2  2.9 0 0" size="0.2"/>
+            <site name="cil_braco_ponta"   pos="-0.6 0 0.35"/>
+            <site name="cil_cacamba_base"  pos="0.3 0 0.35"/>
+
+            <body name="cacamba" pos="2.9 0 0" euler="0 40 0">
+              <joint name="cacamba" type="hinge" axis="0 1 0" range="-30 160" damping="1000"/>
+              <inertial pos="0.7 0 -0.2" mass="800" diaginertia="133 217 217"/>
+              <geom type="box" size="0.7 0.55 0.05" pos="0.7 0 -0.35"/>
+              <geom type="box" size="0.05 0.55 0.4" pos="1.4 0 0" />
+              <geom type="box" size="0.05 0.55 0.35" pos="0.0 0 -0.05"/>
+              <site name="cil_cacamba_ponta" pos="-0.25 0 0.35"/>
+              <site name="dente" pos="1.5 0 0" size="0.08" rgba="0.1 0.8 0.1 1"/>
+              <!-- carga de solo: massa alterada em tempo de execução (model.body_mass) -->
+              <body name="carga" pos="0.75 0 -0.05">
+                <inertial pos="0 0 0" mass="0.001" diaginertia="0.001 0.001 0.001"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <tendon>
+    <spatial name="cil_lanca">  <site site="cil_lanca_base"/>   <site site="cil_lanca_ponta"/>   </spatial>
+    <spatial name="cil_braco">  <site site="cil_braco_base"/>   <site site="cil_braco_ponta"/>   </spatial>
+    <spatial name="cil_cacamba"><site site="cil_cacamba_base"/> <site site="cil_cacamba_ponta"/> </spatial>
+  </tendon>
+
+  <!--
+    Modelo de válvula + cilindro por "controle de taxa" (Lee et al., 2019):
+      o joystick comanda a VELOCIDADE do cilindro; o script integra
+      y_ref += v_cmd·dt e envia y_ref como ctrl. Em neutro, y_ref fica parado
+      -> cilindro travado (óleo bloqueado), como numa válvula real.
+    kp ~ rigidez hidráulica da coluna de óleo; kv ~ amortecimento.
+    forcerange = p_alívio × A_pistão (× nº de cilindros), p_alívio = 34,3 MPa:
+      lança:   2 × Ø140 mm -> ≈ 1,06 MN
+      braço:   1 × Ø150 mm -> ≈ 0,61 MN
+      caçamba: 1 × Ø130 mm -> ≈ 0,46 MN
+    Giro: motor hidráulico + redutor, torque máx. ≈ 150 kN·m.
+  -->
+  <actuator>
+    <position name="giro"    joint="giro"         kp="3e6" kv="6e5" forcerange="-1.5e5 1.5e5"/>
+    <position name="lanca"   tendon="cil_lanca"   kp="4e7" kv="2e6" forcerange="-1.06e6 1.06e6"/>
+    <position name="braco"   tendon="cil_braco"   kp="2e7" kv="8e5" forcerange="-0.61e6 0.61e6"/>
+    <position name="cacamba" tendon="cil_cacamba" kp="1e7" kv="3e5" forcerange="-0.46e6 0.46e6"/>
+  </actuator>
+
+  <sensor>
+    <framequat name="atitude_chassi" objtype="body" objname="chassi"/>
+    <framepos  name="pos_dente" objtype="site" objname="dente"/>
+    <actuatorfrc name="F_lanca"   actuator="lanca"/>
+    <actuatorfrc name="F_braco"   actuator="braco"/>
+    <actuatorfrc name="F_cacamba" actuator="cacamba"/>
+    <tendonpos name="curso_lanca"   tendon="cil_lanca"/>
+    <tendonpos name="curso_braco"   tendon="cil_braco"/>
+    <tendonpos name="curso_cacamba" tendon="cil_cacamba"/>
+  </sensor>
+</mujoco>

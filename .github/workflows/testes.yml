@@ -1,0 +1,24 @@
+name: testes
+on: [push, pull_request]
+jobs:
+  notebooks:
+    runs-on: ubuntu-latest
+    env:
+      MUJOCO_GL: egl
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1
+      - run: pip install -r requirements.txt nbconvert ipykernel
+      - name: Notebooks gerados estão em dia com as fontes
+        run: |
+          cd ferramentas && for f in fonte_*.py; do python "$f"; done && cd ..
+          git diff --exit-code -- colab local
+      - name: Biblioteca × identidades de Graf × MuJoCo
+        run: python ferramentas/valida_mujoco.py
+      - name: Executa os notebooks locais
+        run: |
+          cd local
+          for nb in *.ipynb; do jupyter nbconvert --to notebook --execute "$nb" --output "/tmp/$nb" --ExecutePreprocessor.timeout=900; done
