@@ -14,7 +14,7 @@ from escavadeira.painel import Painel             # noqa: E402
 from escavadeira.protecao import MonitorDanos     # noqa: E402
 
 FICHA = "volvo_ec200d"
-m, d = sim.carregar(ficha=FICHA, hidraulica="pressao", angulos_deg={"lanca": -15, "braco": 30, "cacamba": 70}, carga=3000)
+m, d = sim.carregar(ficha=FICHA, hidraulica="pressao", angulos_deg={"lanca": 10, "braco": 30, "cacamba": 70}, carga=3000)
 c = sim.criar_controle(m, d, ficha=FICHA)
 mon = MonitorDanos(m, d, FICHA)
 painel = Painel(m, d, c, FICHA, monitor=mon)

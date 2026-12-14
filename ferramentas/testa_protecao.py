@@ -34,7 +34,8 @@ def rodar(ficha, angulos, comando, T, assistencia=False, carga=0.0, hidraulica="
     return mon
 
 
-BAIXA = {"giro": 0, "lanca": -23, "braco": -28, "cacamba": 61}   # caçamba baixa, perto da esteira
+# caçamba baixa (casca 0,17 m acima do solo), braço todo recolhido: girando, bate na esteira
+BAIXA = {"giro": 0, "lanca": -1, "braco": -28, "cacamba": 46}
 
 
 def sacode(t):
@@ -61,11 +62,11 @@ CENARIOS = [
      lambda r, mon: r.get(("fim_de_curso", "alerta"), 0) + r.get(("fim_de_curso", "dano"), 0) >= 1,
      "com amortecedores gastos a chegada ao batente deve gerar evento"),
     ("levantar 9 t com o braço estendido",
-     ("volvo_ec200d", {"lanca": -15, "braco": 50, "cacamba": 20}, lambda t: [0, 1, 0, 0], 7.0, False, 9000.0),
+     ("volvo_ec200d", {"lanca": 5, "braco": 50, "cacamba": 20}, lambda t: [0, 1, 0, 0], 7.0, False, 9000.0),
      lambda r, mon: any(k[0] == "alivio" for k in r),
      "a sobrecarga deve abrir o alívio"),
     ("operação cuidadosa",
-     ("volvo_ec200d", {"lanca": 0, "braco": 20},
+     ("volvo_ec200d", {"lanca": 10, "braco": 20},
       lambda t: [0.3*np.sin(t), 0.5, -0.3, 0.4*np.cos(t)], 5.0),
      lambda r, mon: not any(k[1] == "dano" for k in r) and not any(
          k[0] in ("interferencia", "esforco_lateral") for k in r),

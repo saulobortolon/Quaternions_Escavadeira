@@ -67,14 +67,22 @@ A folga do redutor, refletida pelo pinhão, é da mesma ordem. Já a **folga de 
    - UCI → exercício de análise de sinais;
    - nenhum dos dois valida a dinâmica.
 
-## 3. Plano revisado (4 notebooks)
+## 3. Plano revisado (6 notebooks)
 
 | # | Notebook | Conteúdo | Validação / dado real |
 |---|---|---|---|
 | 1 | Quaternions e dinâmica de rotação | ✅ pronto | Identidades de Graf; RNEA × MuJoCo |
 | 2 | **Modelo multicorpo e parametrização realista** | <ul><li>Newton-Euler em quaternions × MuJoCo</li><li>geometria e massas ajustadas à ficha técnica da máquina de referência</li><li>forças de escavação pela ISO 6015</li><li>**estabilidade estática e tabela de elevação pela ISO 10567**</li><li>exercício: corrigir o código do Gemini</li></ul> | Tabela de elevação do catálogo; alcance e forças da ficha técnica |
 | 3 | **Hidráulica e não linearidades** | <ul><li>arquitetura escolhida (pilotagem hidráulica + *Load Sensing* ou *Negative Flow Control*)</li><li>bomba com limite de potência e divisão de vazão</li><li>válvula com zona morta, histerese e tempo morto de 0,1–0,6 s</li><li>pressões nas câmaras (β, mangueiras), vazamento</li><li>atrito de Stribeck nos cilindros e no giro</li><li>regeneração do braço</li><li>folgas em modelo reduzido, calibrado por um estudo offline de Lankarani-Nikravesh numa junta</li><li>estudo de caso do giro inspirado em Sepehri (1996)</li></ul> | Tempos de ciclo e velocidade de giro da ficha técnica; tempo morto de Yamamoto (2025); exercício com o dataset UCI |
-| 4 | **Treinador virtual** | <ul><li>contato com o solo e escavação</li><li>tombamento e escorregamento dinâmicos</li><li>métricas:<ul><li>margem de estabilidade;</li><li>uso do atrito;</li><li>picos de pressão e esforço nos pinos;</li><li>contagem de ciclos de fadiga (*rainflow*);</li><li>*jerk*;</li><li>impactos nas folgas;</li></ul></li><li>cenários máquina nova × gasta e teleoperação com latência (Lee 2019)</li><li>*replay* de operador real (FlywheelAI)</li><li>pontuação</li></ul> | Estatísticas de comando do dataset FlywheelAI |
+| 4 | **Objetos discretos** | <ul><li>toras de madeira (cilindros), pedras (paralelepípedos, cubos) e blocos de meio-fio grandes em relação à caçamba</li><li>corpos rígidos com massa e atrito da ficha do material; contato com a casca da caçamba, o solo e entre si</li><li>pegar, levantar, girar e soltar sem deixar cair; empilhar</li><li>carga fora do centro: tombamento e esforço lateral</li><li>variante com garra (*grapple*) para toras</li></ul> | Massas específicas e atritos de tabela; tempos de ciclo medidos pelos alunos |
+| 5 | **Escavação em argila e areia, bota-fora e caminhão** | <ul><li>solo híbrido: *heightfield* editável (o MuJoCo segue as mudanças de `hfield_data` na colisão) + material dentro da caçamba como massa concentrada (ou poucas partículas)</li><li>força de corte pela equação fundamental de movimentação de terra (Reece; McKyes)</li><li>empolamento, fator de enchimento da caçamba, ângulo de repouso do monte</li><li>adesão da argila (material que gruda e não sai ao despejar)</li><li>estabilidade da parede da vala (Rankine/Culmann) e borda que cede sob a esteira</li><li>bota-fora ao lado da vala e carregamento de caminhão (volume, derramamento, distribuição)</li></ul> | Parâmetros de solo de tabela (coesão, atrito interno, densidade); produtividade nominal de catálogo |
+| 6 | **Treinador virtual** | <ul><li>tarefas dos Notebooks 4 e 5 como níveis</li><li>tombamento e escorregamento dinâmicos</li><li>métricas:<ul><li>margem de estabilidade;</li><li>uso do atrito;</li><li>picos de pressão e esforço nos pinos;</li><li>contagem de ciclos de fadiga (*rainflow*);</li><li>*jerk*;</li><li>impactos nas folgas;</li></ul></li><li>cenários máquina nova × gasta e teleoperação com latência (Lee 2019)</li><li>*replay* de operador real (FlywheelAI)</li><li>pontuação</li></ul> | Estatísticas de comando do dataset FlywheelAI |
+
+**Pré-requisito comum dos Notebooks 4 e 5: a casca da caçamba** (✅ feita; ver §4, "Casca da caçamba").
+
+**Protótipos já medidos** (para escolher a técnica dos Notebooks 4 e 5):
+- **Partículas** (esferas de 6 cm, passo de 2 ms): 125 partículas → 5,5× o tempo real; 500 → 1,2–1,4×; 1000 → 0,7×; 2000 → 0,4×. Uma caçamba de 0,8 m³ com esferas de 6 cm teria ~5000 partículas, ou seja, não roda em tempo real. Por isso o solo é híbrido.
+- **Heightfield editável:** alterar `m.hfield_data` durante a simulação muda a colisão no passo seguinte (verificado: uma esfera passa a repousar na nova altura). A imagem exige reenviar o *heightfield* ao renderizador.
 
 ## 4. Parâmetros do hydrasim e fichas de máquina
 
@@ -122,7 +130,30 @@ A máquina não pode se danificar por operação descuidada. Por isso a ficha ga
 
 **Limitação:** o modelo é de corpos rígidos, então um impacto gera picos de momento irreais (MN·m em 2 ms). O momento lateral é filtrado com τ = 0,05 s, o 1º modo estimado da estrutura (~3 Hz). Modelar a flexibilidade da lança fica como extensão possível do Notebook 3.
 
+**Correção posterior (casca da caçamba):** a caixa de colisão da caçamba (`caixa_eixo` entre o pino da caçamba e o dente) estava do lado errado da corda pino→dente. O volume fica do lado do pino da biela. A caixa foi corrigida e aumentada para envolver a casca (0,90 m de altura). Refeita a varredura de interferências, as conclusões não mudam: caçamba × esteira esquerda −0,35 m (giro 30°), todo o resto com folga ≥ 0,28 m. A caixa continua conservadora: invade a esteira ~0,2 m antes da casca, o que funciona como margem de alerta.
+
 **Limiares:** são hipóteses com faixa. O momento lateral de alerta, 80 kN·m, fica logo acima do que o giro livre com a alavanca toda produz (~67 kN·m, perto do torque de giro do prospecto).
+
+### Casca da caçamba
+Até aqui a caçamba era uma caixa só visual; nada a tocava. A casca (`geometria.cacamba_casca`, gerada em `mjcf.py`) é côncava, feita de placas:
+- fundo e costas: 6 caixas finas ao longo de um perfil lateral;
+- laterais: 2 malhas convexas (o perfil fechado pela boca é convexo);
+- lâmina e 5 dentes em cápsulas.
+
+**Perfil:** forma típica, com a profundidade escalada para a capacidade coroada do prospecto. A largura interna é 0,95 m, a rasa 0,572 m³ e a coroada 0,800 m³ (coroa 1:1, `W·b²/4 − b³/12`, de acordo com a SAE J296; fórmula a confirmar na norma). A profundidade máxima fica em 0,74 m. É estimativa: um desenho da caçamba substituiria o perfil.
+
+**Filtros de contato:** `contype=4, conaffinity=4` na casca, `conaffinity=5` no solo, e objetos soltos com `contype=4, conaffinity=5`. A casca toca o solo e os objetos, mas não a própria máquina; caçamba × esteira continua pelos pares monitorados de §4.
+
+**Teste** (`ferramentas/testa_cacamba.py`, no CI), nos dois modelos hidráulicos:
+- 5 pedras de 0,22 m caem na caçamba, ficam dentro ao levantar e girar (≤ 0,55 m do centro do volume) e saem ao abrir;
+- com a caçamba no chão, baixar a lança ergue a frente da máquina (como na real), com a casca afundando no máximo 14–16 mm.
+
+**Consequências para os outros testes:**
+- Várias poses de teste deixavam a caçamba abaixo do nível do chão, o que antes não importava. Agora o contato empurra a máquina, e `sim.carregar` avisa quando a pose começa enterrada.
+- Os cenários de proteção passaram a usar poses acima do solo, e continuam todos OK.
+- Os testes da hidráulica medem "no ar" (`cacamba_no_solo=False`), com os mesmos números de antes.
+- **Pendência:** na pose de referência da ficha (caçamba toda fechada, pino a 0,27 m do chão) o fundo da casca fica 0,14 m abaixo do solo. Ou o perfil perto do pino é fundo demais, ou a pose de referência não é a de apoio; a conferir com um desenho da caçamba.
+- Mantendo a lança para baixo com a caçamba apoiada, a máquina continua girando sobre a traseira até capotar. É físico (a força no alívio sobra para isso) e deve virar evento de tombamento no Notebook 6.
 
 ## 5. Contribuições de Jaiswal et al. (2024)
 **Referência:** Jaiswal, Jiang, Xiang, Nikitina, Khadim e Mikkola, "Gamification of control valves in real-time multibody simulation of an excavator", *Multibody System Dynamics* 65:357–375, 2024. [doi:10.1007/s11044-024-10041-1](https://doi.org/10.1007/s11044-024-10041-1); CC-BY 4.0.
@@ -149,7 +180,7 @@ O grupo da LUT (Mikkola) simulou uma Hitachi ZX240G (22,4 t):
    O servo continua como padrão do Notebook 2. O Notebook 3 deriva o servo como linearização deste modelo.
 3. **Característica de vazão das válvulas (Fig. 3, eq. 18):** `comando.caracteristica_vazao`. O teste `ferramentas/testa_hidraulica.py` reproduz o resultado qualitativo da Fig. 11: com o joystick em rampa, a abertura rápida chega a meia velocidade em 0,57 s, a linear em 1,06 s e a igual porcentagem em 1,49 s.
 
-**Para o Notebook 4 (jogo):**
+**Para o Notebook 6 (treinador):**
 - níveis progressivos com objetivos mensuráveis, como os do artigo;
 - pontuação = produtividade e tempo **menos penalidades** de tombamento, escorregamento e eventos de autodano;
 - ranking da turma;
@@ -178,7 +209,7 @@ O plano cobria bem a máquina (física, hidráulica, estabilidade, autodano) e p
 
   Funciona nos dois modelos hidráulicos; no servo as pressões são estimadas. Um achado didático: no modelo servo, a carga do motor passa de 100% (chegou a 120%), porque o servo não tem limite de potência. O painel deixa isso visível.
 
-### A fazer (Notebooks 3 e 4)
+### A fazer (Notebooks 3 a 6)
 | Item | Por que importa | Como entra no modelo |
 |---|---|---|
 | **Mapeamento dos joysticks** (ISO × SAE/"Caterpillar" e variantes) | quem aprende num padrão erra no outro; movimentos combinados são a habilidade central | configuração do treinador; métrica de simultaneidade dos comandos |

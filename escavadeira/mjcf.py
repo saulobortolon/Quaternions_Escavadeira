@@ -134,6 +134,63 @@ class GeradorMJCF:
         return [f'<geom type="box" size="{_f((np.array(b) - np.array(a))/2)}" pos="{_f((np.array(a) + np.array(b))/2)}"/>'
                 for a, b in caixas]
 
+    # ---------- caçamba: casca de placas ----------
+    def perfil_cacamba(self):
+        """Pontos do perfil lateral da caçamba no referencial do giro (pose de
+        referência), a ponta dos dentes, o eixo y e a largura interna."""
+        f, g = self.f, self.g
+        c = "geometria.cacamba_casca"
+        pa, pb = _xyz(g.pinos["pino_cacamba"]), _xyz(g.pinos["dente"])
+        L = np.linalg.norm(pb - pa)
+        ax = (pb - pa)/L
+        nz = np.array([-ax[2], 0.0, ax[0]])            # lado do volume (o do pino da biela)
+        pts = np.array([pa + u*L*ax + v*nz for u, v in f[f"{c}.perfil"]])
+        return pts, pb, f[f"{c}.largura_interna"]
+
+    def volume_cacamba(self):
+        """(rasa, coroada) em m³: área do perfil × largura; coroa 1:1 da SAE J296,
+        W·b²/4 − b³/12, com b = abertura entre a borda de cima e a lâmina."""
+        pts, _, W = self.perfil_cacamba()
+        x, z = pts[:, 0], pts[:, 2]
+        A = 0.5*abs(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1)))
+        b = np.linalg.norm(pts[-1] - pts[0])
+        return A*W, A*W + W*b**2/4 - b**3/12
+
+    def casca_cacamba(self, origem):
+        """(malhas, geoms) da casca: fundo e costas em placas, laterais em malha
+        convexa (o perfil fechado pela boca é convexo), lâmina e dentes.
+        Contato: contype=4, conaffinity=4 -> toca o solo (conaffinity 5) e objetos,
+        mas não as esteiras nem o resto da máquina (isso é dos pares monitorados)."""
+        f = self.f
+        c = "geometria.cacamba_casca"
+        if not f.existe(c):
+            return [], []
+        pts, dente, W = self.perfil_cacamba()
+        pts = pts - origem
+        dente = dente - origem
+        t = f[f"{c}.espessura"]
+        est = 'contype="4" conaffinity="4" condim="4" friction="0.5 0.02 0.002" rgba="0.85 0.6 0.1 1"'
+        geoms, malhas = [], []
+        for a, b in zip(pts, pts[1:]):
+            dlt = b - a
+            comp = np.linalg.norm(dlt)
+            ang = -np.rad2deg(np.arctan2(dlt[2], dlt[0]))
+            geoms.append(f'<geom class="casca" type="box" pos="{_f((a + b)/2)}" euler="0 {ang:.5g} 0" '
+                         f'size="{comp/2 + t/2:.4g} {W/2 + t:.4g} {t/2:.4g}" {est}/>')
+        for lado, sy in (("e", 1), ("d", -1)):
+            y0 = sy*(W/2 + t/2)
+            vert = [(p[0], y0 + dy, p[2]) for p in pts for dy in (-t/2, t/2)]
+            malhas.append(f'<mesh name="lado_cacamba_{lado}" vertex="{" ".join(f"{v:.4f}" for p in vert for v in p)}"/>')
+            geoms.append(f'<geom class="casca" type="mesh" mesh="lado_cacamba_{lado}" {est}/>')
+        n = int(f.valor(f"{c}.numero_dentes", 5))
+        r = f.valor(f"{c}.raio_dentes", 0.035)
+        base = pts[-2] + 0.7*(pts[-1] - pts[-2])          # dentes saem um pouco antes da lâmina
+        for k in range(n):
+            y = (k - (n - 1)/2)*(W - 2*r)/max(n - 1, 1)
+            geoms.append(f'<geom class="casca" type="capsule" fromto="{_f(base + [0, y, 0])} {_f(dente + [0, y, 0])}" '
+                         f'size="{r:.3g}" {est}/>')
+        return malhas, geoms
+
     # ---------- cabine: câmera do operador e moldura ----------
     def cabine_interna(self):
         """Câmera 'cabine' no olho do operador, olhando para a frente (+x) e um pouco
@@ -228,6 +285,7 @@ class GeradorMJCF:
         hcab, hcp = f[f"{es}.altura_cabine"], f[f"{es}.altura_livre_contrapeso"]
         hg = self.hg
         kv = kv or {}
+        self._malhas = []
         atr = "hidraulica.atrito_cilindros"
         visc, coul = f[f"{atr}.viscoso"], f[f"{atr}.coulomb"]
 
@@ -256,21 +314,28 @@ class GeradorMJCF:
                       f'{ind}  <joint name="{c}" type="hinge" axis="0 -1 0"/>',
                       f'{ind}  {self.inercial(c, piv)}']
             r = RAIO_VISUAL.get(c, 0.06)
+            com_casca = c == g.ponta_corpo and self.f.existe("geometria.cacamba_casca")
             for nome_site, p in sites[c]:
                 q = _xyz(g.pinos[p]) - piv
-                linhas.append(f'{ind}  <geom type="capsule" fromto="0 0 0 {_f(q)}" size="{r:.3g}"/>')
+                if not (com_casca and p == g.ponta_pino):     # a casca já desenha a corda até o dente
+                    linhas.append(f'{ind}  <geom type="capsule" fromto="0 0 0 {_f(q)}" size="{r:.3g}"/>')
                 linhas.append(f'{ind}  <site name="{nome_site}" pos="{_f(q)}"/>')
             for corpo_f, geom in formas.values():
                 if corpo_f == c:
                     linhas.append(f"{ind}  {geom}")
             if c == g.ponta_corpo:
                 ps = [_xyz(g.pinos[p]) - piv for _, p in sites[c]]
-                for a, b in zip(ps, ps[1:]):
+                for a, b in zip(ps, ps[1:]) if not com_casca else ():
                     linhas.append(f'{ind}  <geom type="capsule" fromto="{_f(a)} {_f(b)}" size="{r:.3g}"/>')
                 d = _xyz(g.pinos[g.ponta_pino]) - piv
                 M, cm, _ = _compor(self._componentes(c))
-                linhas.append(f'{ind}  <geom type="box" size="{np.linalg.norm(d)/2:.3g} 0.5 0.03" '
-                              f'pos="{_f(cm - piv)}" euler="0 {-np.rad2deg(np.arctan2(d[2], d[0])):.4g} 0"/>')
+                malhas, casca = self.casca_cacamba(piv)
+                if casca:
+                    self._malhas = malhas
+                    linhas += [f"{ind}  {x}" for x in casca]
+                else:
+                    linhas.append(f'{ind}  <geom type="box" size="{np.linalg.norm(d)/2:.3g} 0.5 0.03" '
+                                  f'pos="{_f(cm - piv)}" euler="0 {-np.rad2deg(np.arctan2(d[2], d[0])):.4g} 0"/>')
                 linhas.append(f'{ind}  <body name="carga" pos="{_f(cm - piv)}">')
                 linhas.append(f'{ind}    <inertial pos="0 0 0" mass="0.001" diaginertia="0.001 0.001 0.001"/>')
                 linhas.append(f'{ind}  </body>')
@@ -330,6 +395,9 @@ class GeradorMJCF:
   </custom>
   <default>
     <geom contype="0" conaffinity="0" density="0" rgba="0.95 0.7 0.1 1"/>
+    <default class="casca">
+      <geom density="0" solref="0.004 1" solimp="0.95 0.99 0.001"/>
+    </default>
     <default class="esteira">
       <geom contype="1" conaffinity="1" friction="0.7 0.01 0.001" rgba="0.15 0.15 0.15 1"/>
     </default>
@@ -339,11 +407,12 @@ class GeradorMJCF:
   <asset>
     <texture name="grid" type="2d" builtin="checker" rgb1="0.45 0.38 0.28" rgb2="0.5 0.43 0.32" width="512" height="512"/>
     <material name="solo" texture="grid" texrepeat="8 8"/>
+{chr(10).join("    " + x for x in self._malhas)}
     <texture name="ceu" type="skybox" builtin="gradient" rgb1="0.55 0.7 0.9" rgb2="0.9 0.93 0.97" width="256" height="256"/>
   </asset>
   <worldbody>
     <light pos="5 -5 12" dir="-0.3 0.3 -1" directional="true" castshadow="true"/>
-    <geom name="solo" type="plane" size="40 40 0.1" material="solo" contype="1" conaffinity="1" friction="0.7 0.01 0.001"/>
+    <geom name="solo" type="plane" size="40 40 0.1" material="solo" contype="1" conaffinity="5" friction="0.7 0.01 0.001"/>
     <body name="chassi" pos="0 0 0.005">
       <freejoint name="base"/>
       {self.inercial("chassi", np.zeros(3))}

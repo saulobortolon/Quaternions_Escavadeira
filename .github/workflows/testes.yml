@@ -24,6 +24,8 @@ jobs:
         run: python ferramentas/testa_hidraulica.py
       - name: Proteção contra autodano (cenários de operação)
         run: python ferramentas/testa_protecao.py
+      - name: Casca da caçamba (volume, pedras, apoio no chão)
+        run: python ferramentas/testa_cacamba.py
       - name: Executa os notebooks locais
         run: |
           cd local

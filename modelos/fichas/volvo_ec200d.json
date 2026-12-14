@@ -140,6 +140,17 @@
         "comprimento_recolhido": 1.600
       }
     },
+    "cacamba_casca": {
+      "fonte_padrao": "estimativa",
+      "nota": "casca de placas para contato com objetos e solo (a massa e a inércia continuam em massas.corpos.cacamba). Perfil lateral: pontos [u, v], u = fração do eixo pino_cacamba→dente, v = metros para o lado do volume (o do pino da biela); vai da borda de cima (junto ao pino) até a lâmina; os dentes vão da lâmina até o pino 'dente'",
+      "perfil": {"valor": [[0.0, 0.12], [0.05, 0.418], [0.18, 0.657], [0.38, 0.74], [0.6, 0.657], [0.8, 0.394], [0.92, 0.1]], "fonte": "ajuste_prospecto",
+        "nota": "forma típica; profundidade escalada para a capacidade coroada de 0,8 m³ (rasa 0,57 m³)"},
+      "largura_interna": {"valor": 0.95, "fonte": "prospecto", "nota": "largura de corte de 950 mm"},
+      "espessura": {"valor": 0.03, "faixa": [0.015, 0.05], "nota": "espessura de contato das placas (não entra na massa)"},
+      "numero_dentes": 5,
+      "raio_dentes": 0.035,
+      "capacidade_coroada": {"valor": 0.8, "fonte": "prospecto", "nota": "SAE J296 (1:1); conferida em ferramentas/testa_cacamba.py"}
+    },
     "colisao": {
       "fonte_padrao": "estimativa",
       "nota": "envoltórias simples para detectar interferência; capsula entre pinos, caixa alinhada ao giro ou caixa alinhada a dois pinos (meia = semieixos; desvio = [ao longo, lateral, normal])",
@@ -147,8 +158,8 @@
       "lanca_superior": {"corpo": "lanca", "tipo": "capsula", "de": "cil_braco_base", "para": "ponta_lanca", "raio": 0.25},
       "braco": {"corpo": "braco", "tipo": "capsula", "de": "cil_braco_haste", "para": "pino_cacamba", "raio": 0.22},
       "cacamba": {"corpo": "cacamba", "tipo": "caixa_eixo", "eixo": ["pino_cacamba", "dente"],
-                  "meia": [0.78, 0.525, 0.42], "desvio": [-0.05, 0.0, -0.25],
-                  "nota": "largura de corte de 950 mm (prospecto) mais as chapas laterais"},
+                  "meia": [0.78, 0.525, 0.45], "desvio": [-0.05, 0.0, 0.30],
+                  "nota": "largura de corte de 950 mm (prospecto) mais as chapas laterais; o volume fica do lado do pino da biela (+normal ao eixo pino→dente); altura 0,90 m para envolver a casca (profundidade 0,74 m), por isso é conservadora"},
       "cabine": {"corpo": "giro", "tipo": "caixa", "centro": [0.45, 0.77, 1.08], "meia": [0.75, 0.50, 0.83],
                  "nota": "cabine à esquerda; topo a 2,91 m do solo (prospecto)"},
       "estrutura": {"corpo": "giro", "tipo": "caixa", "centro": [-0.48, 0.0, 0.50], "meia": [1.78, 1.27, 0.50]}

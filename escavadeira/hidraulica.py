@@ -62,7 +62,8 @@ def forcas_estaticas(m, d):
     from .mjcf import _denso_efc
     m.opt.jacobian = mujoco.mjtJacobian.mjJAC_DENSE
     mujoco.mj_forward(m, d)
-    sel = np.arange(6, m.nv)                          # sem o chassi
+    # só as juntas da máquina: fora o chassi e objetos soltos (juntas livres)
+    sel = np.array([i for i in range(m.nv) if m.jnt_type[m.dof_jntid[i]] != mujoco.mjtJoint.mjJNT_FREE])
     J = np.zeros((m.nu, m.nv))
     TJ = np.zeros((m.ntendon, m.nv))
     if m.ntendon:

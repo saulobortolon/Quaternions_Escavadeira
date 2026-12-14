@@ -8,6 +8,7 @@ Utilitários MuJoCo comuns aos notebooks (Colab e local).
 """
 import os
 import pathlib
+import warnings
 import numpy as np
 
 if "MUJOCO_GL" not in os.environ and not os.environ.get("DISPLAY"):
@@ -58,7 +59,8 @@ def _numerico(m, nome, padrao):
 
 
 def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=None,
-             xml=XML_ESCAVADEIRA, ficha=None, hidraulica="servo"):
+             xml=XML_ESCAVADEIRA, ficha=None, hidraulica="servo", objetos="",
+             cacamba_no_solo=True):
     """Compila o modelo e devolve (model, data) com a máquina apoiada no terreno.
 
     ficha: id ou objeto Ficha (modelos/fichas/); se dada, o modelo é gerado dela
@@ -66,6 +68,10 @@ def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=No
     hidraulica (só com ficha): "servo" (cilindros como servos de posição, a
     linearização) ou "pressao" (pressões como estado, escavadeira/hidraulica.py).
     Use criar_controle() para ter o controle certo para cada caso.
+    objetos: texto MJCF de corpos soltos (com <freejoint/>) a pôr no mundo, depois
+    da máquina; para tocar a casca da caçamba e o solo use contype="4" conaffinity="5".
+    cacamba_no_solo: False desliga o contato da casca com o solo (hidráulica "no ar",
+    poses abaixo do nível do chão); com True, avisa se a pose começa enterrada.
     angulos_deg: dict opcional {"giro":..., "lanca":..., "braco":..., "cacamba":...}
     (ângulos de junta em graus, relativos à pose de referência do modelo)."""
     qr = quat_rampa(rampa_deg, direcao)
@@ -77,6 +83,9 @@ def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=No
     # geometria estática do mundo: a inclinação precisa estar no XML antes de compilar
     texto = texto.replace('<geom name="solo" type="plane"',
                           '<geom name="solo" quat="%.10g %.10g %.10g %.10g" type="plane"' % tuple(qr))
+    if objetos:
+        i = texto.rindex("</worldbody>")
+        texto = texto[:i] + objetos + "\n  " + texto[i:]
     m = mujoco.MjModel.from_xml_string(texto)
     d = mujoco.MjData(m)
     for g in ("solo", "esteira_e", "esteira_d"):
@@ -91,8 +100,33 @@ def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=No
         d.qpos[m.jnt_qposadr[m.joint(j).id]] = np.deg2rad(a)
     fechar_cadeia(m, d)
     mujoco.mj_forward(m, d)
+    if not cacamba_no_solo:
+        cacamba_atravessa_solo(m)
+    elif (h := folga_cacamba_solo(m, d)) < -0.02:
+        warnings.warn(f"a casca da caçamba começa {-h:.2f} m abaixo do solo: o contato vai "
+                      "empurrar a máquina. Use uma pose mais alta ou cacamba_no_solo=False.", stacklevel=2)
     travar_comandos(m, d)
     return m, d
+
+
+def geoms_casca(m):
+    """Geoms de contato da casca da caçamba (contype 4); vazio sem casca."""
+    if "cacamba" not in [m.body(i).name for i in range(m.nbody)]:
+        return []
+    b = m.body("cacamba").id
+    return [i for i in range(m.ngeom) if m.geom_bodyid[i] == b and m.geom_contype[i] & 4]
+
+
+def folga_cacamba_solo(m, d):
+    """Menor distância (m) da casca ao solo; negativa = penetração."""
+    solo = m.geom("solo").id
+    return min((mujoco.mj_geomDistance(m, d, i, solo, 5.0, None) for i in geoms_casca(m)), default=np.inf)
+
+
+def cacamba_atravessa_solo(m, atravessa=True):
+    """Liga/desliga o contato da casca da caçamba (e de objetos soltos) com o solo.
+    Útil para medir a hidráulica 'no ar' em poses que levariam a caçamba ao chão."""
+    m.geom_conaffinity[m.geom("solo").id] = 1 if atravessa else 5
 
 
 def fechar_cadeia(m, d, iteracoes=20):
@@ -102,8 +136,10 @@ def fechar_cadeia(m, d, iteracoes=20):
         return
     from .mjcf import _denso_efc
     ativos = {"base", "giro", "lanca", "braco", "cacamba"}
-    passivos = [m.jnt_dofadr[j] for j in range(m.njnt) if m.joint(j).name not in ativos]
-    qadr = [m.jnt_qposadr[j] for j in range(m.njnt) if m.joint(j).name not in ativos]
+    js = [j for j in range(m.njnt) if m.joint(j).name not in ativos
+          and m.jnt_type[j] == mujoco.mjtJoint.mjJNT_HINGE]          # fora objetos soltos
+    passivos = [m.jnt_dofadr[j] for j in js]
+    qadr = [m.jnt_qposadr[j] for j in js]
     if not passivos:
         return
     for _ in range(iteracoes):

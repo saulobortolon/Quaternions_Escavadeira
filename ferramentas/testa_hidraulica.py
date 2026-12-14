@@ -20,12 +20,13 @@ from escavadeira.comando import curva_vazao          # noqa: E402
 from escavadeira.ficha import carregar_ficha         # noqa: E402
 
 FICHA = "volvo_ec200d"
-POSE = {"lanca": -7, "braco": 25, "cacamba": 78}     # meio dos cursos
+POSE = {"lanca": -7, "braco": 25, "cacamba": 78}     # meio dos cursos (caçamba abaixo do nível do solo)
 FUNCOES = ("giro", "lanca", "braco", "cacamba")
 
 
 def preparar(modo, ficha=FICHA, carga=0.0, pose=POSE):
-    m, d = sim.carregar(ficha=ficha, hidraulica=modo, angulos_deg=pose, carga=carga)
+    # hidráulica "no ar": a casca não toca o chão
+    m, d = sim.carregar(ficha=ficha, hidraulica=modo, angulos_deg=pose, carga=carga, cacamba_no_solo=False)
     c = sim.criar_controle(m, d, ficha=ficha)
     for _ in range(250):
         c.aplicar([0, 0, 0, 0], m.opt.timestep)

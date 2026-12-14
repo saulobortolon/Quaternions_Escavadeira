@@ -16,7 +16,8 @@
           "type": "object",
           "required": ["valor"],
           "properties": {
-            "valor": {"oneOf": [{"type": "number"}, {"$ref": "#/$defs/vetor"}]},
+            "valor": {"oneOf": [{"type": "number"}, {"$ref": "#/$defs/vetor"},
+                                {"type": "array", "items": {"$ref": "#/$defs/vetor"}, "description": "lista de pontos (ex.: perfil)"}]},
             "fonte": {"type": "string"},
             "faixa": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
             "nota": {"type": "string"}
@@ -96,6 +97,16 @@
           }
         },
         "estrutura_superior": {"allOf": [{"$ref": "#/$defs/secao"}]},
+        "cacamba_casca": {
+          "allOf": [{"$ref": "#/$defs/secao"}],
+          "description": "casca de placas da caçamba para contato (solo, objetos)",
+          "required": ["perfil", "largura_interna", "espessura"],
+          "properties": {
+            "perfil": {"$ref": "#/$defs/valor"}, "largura_interna": {"$ref": "#/$defs/valor"},
+            "espessura": {"$ref": "#/$defs/valor"}, "numero_dentes": {"$ref": "#/$defs/valor"},
+            "raio_dentes": {"$ref": "#/$defs/valor"}, "capacidade_coroada": {"$ref": "#/$defs/valor"}
+          }
+        },
         "pose_referencia": {"type": "object"},
         "pinos": {
           "type": "object",

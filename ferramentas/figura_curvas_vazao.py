@@ -19,7 +19,8 @@ for chave, nome, cor, ls in formas:
     a1.plot(100*u, 100*q, color=cor, lw=2, ls=ls)
     i = 60 if chave != "igual_porcentagem" else 150
     a1.annotate(nome, (100*u[i], 100*q[i]), xytext=(-8, 8) if chave=="abertura_rapida" else (8, -12) if chave=="igual_porcentagem" else (8,-4), textcoords="offset points", color="#191919", fontsize=9)
-    m, d = sim.carregar(ficha=fx, hidraulica="pressao", angulos_deg={"lanca": -7, "braco": 25, "cacamba": 78})
+    m, d = sim.carregar(ficha=fx, hidraulica="pressao", angulos_deg={"lanca": -7, "braco": 25, "cacamba": 78},
+                        cacamba_no_solo=False)
     c = sim.criar_controle(m, d, ficha=fx)
     for _ in range(250): c.aplicar([0,0,0,0], 0.002); mujoco.mj_step(m, d)
     t, v = [], []

@@ -45,6 +45,7 @@ Todo valor numérico pode ser escrito de duas formas:
 | `maquina`, `convencoes`, `fontes` | identificação, convenções, referências | documentação, procedência |
 | `geometria.material_rodante` | bitola, sapata, comprimento de contato, alturas | contato com o solo, tombamento |
 | `geometria.estrutura_superior` | largura, raio traseiro, alturas; `olho_operador` [x, y, z] e `inclinacao_olhar` (graus) | visual; câmera `cabine` (vista do operador) |
+| `geometria.cacamba_casca` | `perfil` lateral [[u, v], ...] (u = fração do eixo pino_cacamba→dente, v = metros para o lado do pino da biela), `largura_interna`, `espessura`, `numero_dentes`, `raio_dentes`, `capacidade_coroada` | casca de placas (fundo e costas em caixas, laterais em malha convexa, dentes em cápsulas) com `contype=4 conaffinity=4`: toca o solo (`conaffinity=5`) e objetos soltos (`contype=4 conaffinity=5`), não a própria máquina. `sim.carregar(objetos=...)` põe objetos; `cacamba_no_solo=False` desliga o contato com o chão |
 | `geometria.colisao` | formas simplificadas para colisão: `capsula` entre dois pinos, `caixa` fixa no corpo, `caixa_eixo` alinhada a dois pinos | geoms `col_*` e pares de contato |
 | `geometria.pinos` | nome → `[x, z]` na pose de referência | corpos, sites, cilindros |
 | `geometria.corpos` | árvore: `pai`, `pivo` (pino da junta), `pinos` presos ao corpo | juntas e sites do MJCF |

@@ -21,7 +21,9 @@ Cada notebook existe em duas versões com o **mesmo conteúdo**:
 | 1 | Quaternions e dinâmica de rotação (Graf, 2007) | [![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/saulobortolon/Quaternions_Escavadeira/blob/main/colab/01_quaternions.ipynb) | [`local/01_quaternions.ipynb`](local/01_quaternions.ipynb) | ✅ |
 | 2 | Modelo multicorpo e parametrização realista: Newton-Euler em quaternions × MuJoCo, ficha técnica, ISO 6015, estabilidade estática e tabela de elevação (ISO 10567) | — | — | 🚧 |
 | 3 | Hidráulica e não linearidades: bomba e divisão de vazão, zona morta, histerese, tempo morto, compressibilidade, vazamento, atrito, folgas | — | — | 🚧 |
-| 4 | Treinador virtual: contato e escavação, tombamento e escorregamento, esforços e fadiga, suavidade, máquina nova × gasta, *replay* de operador real | — | — | 🚧 |
+| 4 | Objetos discretos: toras, pedras e blocos de meio-fio na caçamba (pegar, levantar, girar, soltar, empilhar) | — | — | 🚧 |
+| 5 | Escavação em argila e areia: corte do solo, enchimento, bota-fora ao lado da vala e carregamento de caminhão | — | — | 🚧 |
+| 6 | Treinador virtual: tarefas em níveis, tombamento e escorregamento, esforços e fadiga, suavidade, máquina nova × gasta, *replay* de operador real | — | — | 🚧 |
 
 Plano detalhado e avaliação das fontes: [`referencias/plano_realismo.md`](referencias/plano_realismo.md).
 
@@ -83,12 +85,13 @@ referencias/    estudo crítico das referências e relatórios de validação
 cd ferramentas && python fonte_01_quaternions.py
 ```
 
-O teste automático (GitHub Actions) verifica seis coisas:
+O teste automático (GitHub Actions) verifica sete coisas:
 - os notebooks estão em dia com as fontes;
 - a biblioteca reproduz o MuJoCo;
 - as fichas de máquina são válidas e o modelo gerado confere com os dados publicados;
 - a proteção contra autodano detecta (ou evita) os danos dos cenários de teste;
 - os dois modelos hidráulicos (servo e pressões) têm as velocidades, os limites e a divisão de vazão esperados;
+- a casca da caçamba tem o volume do prospecto, segura pedras e se apoia no chão;
 - todos os notebooks locais executam sem erro.
 
 ## Modelo da máquina: fichas em JSON
@@ -142,6 +145,18 @@ img = R.cabine(d, painel)
 ```
 
 ![Vista da cabine](referencias/vista_cabine.png)
+
+### Casca da caçamba e objetos soltos
+
+A caçamba do modelo gerado é uma **casca côncava de placas**, com o volume do prospecto (0,8 m³ coroada). Ela toca o solo e objetos soltos, que entram com `objetos=`:
+
+```python
+pedra = '<body name="pedra" pos="5.4 0 2.5"><freejoint/>' \
+        '<geom type="box" size="0.11 0.11 0.11" density="2600" contype="4" conaffinity="5"/></body>'
+m, d = sim.carregar(ficha="volvo_ec200d", angulos_deg={"lanca": 15, "braco": 10, "cacamba": 10}, objetos=pedra)
+```
+
+É a base dos Notebooks 4 (toras e pedras) e 5 (escavação). Se a pose inicial enterra a caçamba, `carregar` avisa; `cacamba_no_solo=False` desliga esse contato.
 
 A ficha também traz a **característica de vazão** das válvulas (linear, abertura rápida ou igual porcentagem), que muda a suavidade da operação ([figura](referencias/curvas_vazao.png)).
 
