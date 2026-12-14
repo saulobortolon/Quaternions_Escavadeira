@@ -15,6 +15,15 @@ if "MUJOCO_GL" not in os.environ and not os.environ.get("DISPLAY"):
 
 import mujoco  # noqa: E402
 
+try:  # vídeos: usa o ffmpeg do sistema; se não houver, o que vem com o pip (imageio-ffmpeg)
+    import shutil
+    import mediapy as _media
+    if not shutil.which("ffmpeg"):
+        import imageio_ffmpeg
+        _media.set_ffmpeg(imageio_ffmpeg.get_ffmpeg_exe())
+except ImportError:
+    pass
+
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 XML_ESCAVADEIRA = RAIZ / "modelos" / "escavadeira.xml"
 
