@@ -60,6 +60,7 @@ escavadeira/    biblioteca comum
   validacao.py    modelo × prospecto: faixas de trabalho, ISO 6015, tabela de elevação ISO 10567
   protecao.py     autodano: interferências, fim de curso, alívio, esforço lateral; assistente anticolisão
   hidraulica.py   modelo de pressões (volumes concentrados): bombas LS, orifícios, alívio, divisão de vazão
+  painel.py       painel da cabine: manômetros da bomba e do piloto, pressões das câmaras, carga do motor, avisos
 modelos/
   fichas/         fichas de máquina em JSON (formato em fichas/FORMATO.md)
   esquema/        esquema JSON das fichas
@@ -71,6 +72,7 @@ ferramentas/
   testa_protecao.py cenários de operação cuidadosa e descuidada × eventos de autodano (nos dois modelos hidráulicos)
   testa_hidraulica.py velocidades, carga parada, limite de potência, divisão de vazão, curvas de vazão
   figura_curvas_vazao.py gera referencias/curvas_vazao.png
+  figura_cabine.py  gera referencias/vista_cabine.png (vista do operador com o painel)
   ajusta_geometria.py  reconstrói pinos e massas a partir do prospecto (precisa de scipy)
 referencias/    estudo crítico das referências e relatórios de validação
 ```
@@ -119,6 +121,27 @@ No segundo aparecem fenômenos que o primeiro não tem:
 - as funções disputam a vazão das bombas;
 - a lança desce mais rápido carregada;
 - o giro freia pela pressão.
+
+### Vista da cabine e painel de instrumentos
+
+O modelo gerado da ficha tem uma câmera no olho do operador. O painel desenha sobre ela os instrumentos de uma escavadeira:
+- pressão da bomba, com a faixa vermelha no alívio;
+- pressão de pilotagem;
+- pressões das câmaras de cada cilindro e do motor de giro (na máquina real, só no menu de serviço);
+- carga do motor;
+- avisos de alívio, cavitação e dano.
+
+No modelo servo as pressões são **estimadas** pela força do atuador, e o painel marca isso com "≈".
+
+```python
+from escavadeira.painel import Painel
+R = sim.Renderizador(m, 1080, 720)
+painel = Painel(m, d, c, "volvo_ec200d")
+# no laço: c.aplicar(...); mujoco.mj_step(m, d); painel.passo()
+img = R.cabine(d, painel)
+```
+
+![Vista da cabine](referencias/vista_cabine.png)
 
 A ficha também traz a **característica de vazão** das válvulas (linear, abertura rápida ou igual porcentagem), que muda a suavidade da operação ([figura](referencias/curvas_vazao.png)).
 

@@ -78,7 +78,10 @@
       "raio_giro_traseiro": 2.86,
       "altura_cabine": 2.91,
       "altura_capo": 2.31,
-      "altura_livre_contrapeso": 1.005
+      "altura_livre_contrapeso": 1.005,
+      "olho_operador": {"valor": [0.30, 0.77, 1.50], "fonte": "estimativa",
+        "nota": "no referencial do giro (origem no rolamento de giro, 1,0 m acima do solo): piso da cabine a 0,25 m, assento +0,45 m, olho sentado +0,8 m ⇒ ~2,5 m acima do solo; sentado na metade de trás da cabine"},
+      "inclinacao_olhar": {"valor": 15, "faixa": [5, 30], "fonte": "estimativa", "nota": "graus abaixo da horizontal da câmera interna"}
     },
     "pose_referencia": {
       "descricao": "lança 15° acima da horizontal; braço 110° abaixo da lança; caçamba 120° fechada em relação ao braço (pose de repouso, dente fora do solo)",

@@ -140,6 +140,23 @@ def main():
                        "tempo até meia velocidade com o joystick em rampa: "
                        + ", ".join(f"{k} {v:.2f} s" for k, v in t50.items()))
 
+    # 7. painel de instrumentos: leituras coerentes nos dois modelos (lança subindo com 3 t)
+    from escavadeira.painel import Painel
+    for modo in ("servo", "pressao"):
+        m, d, c = preparar(modo, carga=3000)
+        p = Painel(m, d, c, FICHA)
+        for _ in range(500):
+            c.aplicar([0, 1, 0, 0], m.opt.timestep)
+            mujoco.mj_step(m, d)
+            p.passo()
+        L = p.leitura()
+        pa, pb = L["p_camaras"]["lanca"]
+        img = p.desenhar(np.zeros((480, 720, 3), np.uint8))
+        ok = (pa > pb and L["p_bomba"] >= 0.99*pa and 5e6 < L["p_bomba"] < 40e6
+              and img.shape == (480, 720, 3) and img.any() and L["estimado"] == (modo == "servo"))
+        falhas += verifica(f"painel ({modo})", ok, f"bomba {L['p_bomba']/1e6:.1f} MPa, lança "
+                           f"{pa/1e6:.1f}/{pb/1e6:.1f} MPa (pistão/haste), motor {L['carga_motor']:.0%}")
+
     if falhas:
         sys.exit(f"{falhas} verificação(ões) falharam")
     print("Hidráulica: todas as verificações OK")

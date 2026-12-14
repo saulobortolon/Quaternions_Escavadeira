@@ -119,6 +119,52 @@ class GeradorMJCF:
             v.append(self.f[f"hidraulica.funcoes.{nome}.bombas"]*Q/(c["n"]*c["A_cab"]))
         return np.array(v)
 
+    def plataforma(self, x0, x1, larg):
+        """Visual da estrutura superior: caixa de 1 m de altura com um recorte no
+        lugar da cabine (que fica sobre um piso baixo), para a vista interna."""
+        f = self.f
+        if not f.existe("geometria.colisao.cabine.centro"):
+            return [f'<geom type="box" size="{(x1 - x0)/2:.4g} {larg/2:.4g} 0.5" pos="{(x0 + x1)/2:.4g} 0 0.5"/>']
+        c = np.asarray(f["geometria.colisao.cabine.centro"], float)
+        h = np.asarray(f["geometria.colisao.cabine.meia"], float)
+        cx0, cy0, zp = c[0] - h[0], c[1] - h[1], c[2] - h[2]
+        caixas = [((x0, -larg/2, 0.0), (cx0, larg/2, 1.0)),          # atrás da cabine (motor, capô)
+                  ((cx0, -larg/2, 0.0), (x1, cy0, 1.0)),             # à direita da cabine (tanques, caixa)
+                  ((cx0, cy0, 0.0), (x1, larg/2, zp))]               # piso da cabine
+        return [f'<geom type="box" size="{_f((np.array(b) - np.array(a))/2)}" pos="{_f((np.array(a) + np.array(b))/2)}"/>'
+                for a, b in caixas]
+
+    # ---------- cabine: câmera do operador e moldura ----------
+    def cabine_interna(self):
+        """Câmera 'cabine' no olho do operador, olhando para a frente (+x) e um pouco
+        para baixo, e uma moldura simples (colunas, teto, peitoril) que aparece na
+        vista interna. O vidro (group 2) é escondido nessa vista."""
+        f = self.f
+        es = "geometria.estrutura_superior"
+        if not f.existe(f"{es}.olho_operador"):
+            return []
+        olho = np.asarray(f[f"{es}.olho_operador"], float)
+        a = np.deg2rad(f.valor(f"{es}.inclinacao_olhar", 15.0))
+        # eixos da câmera: x = direita do operador (−y), y = para cima, inclinado
+        y = np.array([np.sin(a), 0.0, np.cos(a)])
+        linhas = [f'<camera name="cabine" pos="{_f(olho)}" xyaxes="0 -1 0 {_f(y)}" fovy="80"/>']
+        if f.existe("geometria.colisao.cabine.centro"):
+            c = np.asarray(f["geometria.colisao.cabine.centro"], float)
+            h = np.asarray(f["geometria.colisao.cabine.meia"], float)
+            est = 'group="1" rgba="0.12 0.12 0.12 1"'
+            x0, x1, y0, y1, z0, z1 = c[0]-h[0], c[0]+h[0], c[1]-h[1], c[1]+h[1], c[2]-h[2], c[2]+h[2]
+            zp = z0 + 0.95                                   # peitoril do vidro dianteiro
+            for xx in (x0, x1):
+                for yy in (y0, y1):
+                    linhas.append(f'<geom type="capsule" fromto="{xx:.3f} {yy:.3f} {zp:.3f} {xx:.3f} {yy:.3f} {z1:.3f}" size="0.035" {est}/>')
+            for p, q in (((x0, y0, z1), (x1, y0, z1)), ((x0, y1, z1), (x1, y1, z1)),
+                         ((x1, y0, z1), (x1, y1, z1)), ((x1, y0, zp), (x1, y1, zp))):
+                linhas.append(f'<geom type="capsule" fromto="{_f(np.array(p))} {_f(np.array(q))}" size="0.035" {est}/>')
+            # painel de instrumentos à direita (console), abaixo do peitoril
+            linhas.append(f'<geom type="box" size="0.18 0.10 0.04" pos="{x1-0.45:.3f} {y0+0.12:.3f} {zp-0.05:.3f}" '
+                          f'euler="0 -25 0" {est}/>')
+        return linhas
+
     # ---------- colisão ----------
     def formas_colisao(self):
         """{nome: (corpo, texto do <geom>)} no referencial do corpo (pose de referência)."""
@@ -293,6 +339,7 @@ class GeradorMJCF:
   <asset>
     <texture name="grid" type="2d" builtin="checker" rgb1="0.45 0.38 0.28" rgb2="0.5 0.43 0.32" width="512" height="512"/>
     <material name="solo" texture="grid" texrepeat="8 8"/>
+    <texture name="ceu" type="skybox" builtin="gradient" rgb1="0.55 0.7 0.9" rgb2="0.9 0.93 0.97" width="256" height="256"/>
   </asset>
   <worldbody>
     <light pos="5 -5 12" dir="-0.3 0.3 -1" directional="true" castshadow="true"/>
@@ -309,9 +356,10 @@ class GeradorMJCF:
       <body name="giro" pos="0 0 {hg:.6g}">
         <joint name="giro" type="hinge" axis="0 0 1" damping="{f['hidraulica.atrito_giro.viscoso']:.6g}" frictionloss="{f['hidraulica.atrito_giro.coulomb']:.6g}"/>
         {giro_inercial}
-        <geom type="box" size="{(x1 - x0)/2:.4g} {larg/2:.4g} 0.5" pos="{(x0 + x1)/2:.4g} 0 0.5"/>
+{chr(10).join("        " + x for x in self.plataforma(x0, x1, larg))}
         <geom type="box" size="0.3 {larg/2:.4g} {(1.3 - z_cp0)/2:.4g}" pos="{-(rtras - 0.3):.4g} 0 {(1.3 + z_cp0)/2:.4g}" rgba="0.3 0.3 0.3 1"/>
-        <geom type="box" size="0.5 0.45 {(hcab - hg - 1.0)/2:.4g}" pos="0.75 0.75 {1.0 + (hcab - hg - 1.0)/2:.4g}" rgba="0.2 0.3 0.4 0.6"/>
+        <geom name="vidro_cabine" type="box" size="0.5 0.45 {(hcab - hg - 1.0)/2:.4g}" pos="0.75 0.75 {1.0 + (hcab - hg - 1.0)/2:.4g}" rgba="0.2 0.3 0.4 0.6" group="2"/>
+{chr(10).join("        " + x for x in self.cabine_interna())}
 {chr(10).join(f'        <site name="{n}" pos="{_f(_xyz(g.pinos[p]))}"/>' for n, p in sites["giro"])}
 {chr(10).join("        " + x for x in geoms_giro)}
 {chr(10).join(implemento)}

@@ -262,6 +262,15 @@ class Renderizador:
         self.r.update_scene(d, self.cam)
         return self.r.render()
 
+    def cabine(self, d, painel=None):
+        """Vista do operador (câmera 'cabine' dos modelos gerados de ficha), sem o
+        vidro; com painel (escavadeira/painel.py), desenha os instrumentos."""
+        op = mujoco.MjvOption()
+        op.geomgroup[2] = 0
+        self.r.update_scene(d, camera="cabine", scene_option=op)
+        img = self.r.render()
+        return painel.desenhar(img) if painel is not None else img
+
 
 def inclinacao_relativa(m, d, rampa_q):
     """Ângulo (graus) entre a atitude do chassi e a do terreno: q_rel = q̄_rampa ∘ q_chassi."""

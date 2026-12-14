@@ -161,7 +161,67 @@ O grupo da LUT (Mikkola) simulou uma Hitachi ZX240G (22,4 t):
 - O assistente anticolisão precisa prever o curso a mais da mola de óleo depois que o carretel fecha (≈ 1,5·v/ω). Com β efetivo menor, o giro oscila a ~0,7 Hz ao parar.
 - No modelo servo, o anti-windup tem de descontar o atraso por amortecimento (`kv/kp·|v|`). Sem isso, o giro ficava limitado a 0,48 rad/s.
 
-## 6. O que ainda depende de decisão ou de dados
+## 6. Operação, imersão e instrumentos
+O plano cobria bem a máquina (física, hidráulica, estabilidade, autodano) e pouco do que fica em volta dela e da tarefa. Os itens abaixo vêm da revisão "o que um iniciante esqueceria". As normas citadas ainda serão conferidas antes de entrarem nos notebooks.
+
+### Já feito
+- **Câmera interna** (`cabine`, no olho do operador, ~2,5 m acima do solo):
+  - moldura da cabine (colunas, teto, peitoril);
+  - recorte da plataforma sob a cabine;
+  - céu.
+- **Painel de instrumentos** (`escavadeira/painel.py`):
+  - manômetros da bomba e do piloto;
+  - pressões das câmaras;
+  - carga do motor;
+  - avisos;
+  - ponteiros amortecidos (τ = 0,15 s), como manômetros com glicerina.
+
+  Funciona nos dois modelos hidráulicos; no servo as pressões são estimadas. Um achado didático: no modelo servo, a carga do motor passa de 100% (chegou a 120%), porque o servo não tem limite de potência. O painel deixa isso visível.
+
+### A fazer (Notebooks 3 e 4)
+| Item | Por que importa | Como entra no modelo |
+|---|---|---|
+| **Mapeamento dos joysticks** (ISO × SAE/"Caterpillar" e variantes) | quem aprende num padrão erra no outro; movimentos combinados são a habilidade central | configuração do treinador; métrica de simultaneidade dos comandos |
+| **Translação sobre as esteiras** | posicionar a máquina é metade do trabalho; com a cabine girada 180° os pedais se invertem | motores de translação no chassi, direção por diferença de velocidade; aviso de pedal invertido |
+| **Entorno** | os acidentes reais são com o que está em volta | pares de colisão e zonas proibidas no monitor:<ul><li>raio traseiro do contrapeso (2,86 m);</li><li>pessoas e caminhão;</li><li>linhas aéreas;</li><li>borda de vala, em que o solo cede sob a esteira (o tombamento hoje supõe chão rígido)</li></ul> |
+| **Tarefas e produtividade** | o jogo precisa de objetivo | carregar caminhão (ângulo de giro, ciclo, derramamento), vala no greide; exige o contato com o solo |
+| **Motor diesel** | a rotação cai sob carga, há modos de potência; consumo pontuado como "operação econômica" | 1ª ordem com curva de torque; consumo pela potência que o modelo de pressões já calcula |
+| **Vibração da cabine** (em camadas) | tremor da imagem; saúde do operador | ver abaixo |
+| **Som** | o operador trabalha pelo ouvido | ver abaixo |
+| **Içamento** | carga pendurada balança e muda o tombamento; normas exigem alarme de sobrecarga e válvula de ruptura de mangueira | pêndulo (cabo + gancho); eventos de sobrecarga pela tabela ISO 10567 |
+| **Procedimentos** | baratos e valem pontos | alavanca de bloqueio, buzina antes de girar ou deslocar, caçamba no chão ao estacionar, não passar carga sobre pessoas |
+| **Controle contra descida passiva** | a lança desce ao dobro da velocidade comandada, cavitando 63–78% do tempo | regeneração e contrabalanço no modelo de pressões; evento "cavitação" |
+| **Currículo** | legitimidade do treinador | níveis baseados em norma de treinamento de operadores (ISO, a confirmar) e na regulamentação brasileira (NRs, a confirmar) |
+
+### Vibração em camadas
+O tremor de baixa frequência já sai do modelo atual:
+- o multicorpo rígido mais a mola de óleo e a flexibilidade do contato com o solo;
+- medido na cabeça do operador: modos de 3–5 Hz e ~3 m/s² rms ao parar a lança.
+
+As amplitudes **não estão calibradas**: a flexibilidade do contato foi escolhida para estabilidade numérica, e os impactos são rígidos.
+
+Camadas:
+1. **Corpo rígido:** o que já existe; a câmera `cabine` já o mostra.
+2. **Coxins da cabine e suspensão do assento:** massa-mola-amortecedor de poucos graus de liberdade, excitado pela aceleração do giro. Roda em Python, sem alterar a dinâmica; é a transmissibilidade de 1 grau de liberdade.
+3. **Fontes sintéticas:** ordem de ignição do motor (rotação que cai sob carga), ondulação das bombas, garras da sapata (velocidade ÷ passo), impactos a partir dos eventos do monitor.
+4. **Lança flexível:** opcional; redução modal de 1–2 modos por membro, para calibrar as camadas anteriores.
+
+**Calibração:** rigidez e amortecimento do solo sob a esteira na ficha, e vibração medida na cabine (literatura ou medição dos alunos).
+
+**Métrica:** dose de vibração de corpo inteiro (ISO 2631-1, A(8)), com valores de ação e limite (Diretiva 2002/44/CE; NR-15, Anexo 8), a conferir.
+
+**Na tela:** o tremor da imagem precisa de escala ajustável, para evitar o enjoo de simulador.
+
+### Som
+Os mesmos sinais da vibração alimentam o som:
+- ronco do motor;
+- assobio das bombas;
+- chiado do alívio, proporcional a Δp·Q;
+- pancadas de batente e de dente.
+
+O Colab não toca áudio interativo em tempo real, então o som fica nos replays (vídeo com áudio). No Jupyter local pode ser ao vivo.
+
+## 7. O que ainda depende de decisão ou de dados
 - **Máquina de referência:** a EC200D é a primeira ficha. Outra máquina entra como outra ficha, sem mudar o código.
 - **Arquitetura hidráulica:** a EC200D tem pilotagem hidráulica a 3,9 MPa e *Load Sensing* com confluxo e prioridades. O limite de potência e a divisão de vazão já estão no modelo de pressões (§5), de forma simplificada: divisão proporcional, sem prioridades, regeneração nem confluxo detalhado. O Notebook 3 os explora.
 - **Folgas e tempos de válvula reais:** continuam como faixas. Uma campanha de medição dos alunos numa máquina real (IMUs, pressões de pilotagem, relógio comparador nos pinos) viraria uma ficha derivada com `"tipo": "medicao"`.

@@ -44,7 +44,7 @@ Todo valor numérico pode ser escrito de duas formas:
 |---|---|---|
 | `maquina`, `convencoes`, `fontes` | identificação, convenções, referências | documentação, procedência |
 | `geometria.material_rodante` | bitola, sapata, comprimento de contato, alturas | contato com o solo, tombamento |
-| `geometria.estrutura_superior` | largura, raio traseiro, alturas | visual |
+| `geometria.estrutura_superior` | largura, raio traseiro, alturas; `olho_operador` [x, y, z] e `inclinacao_olhar` (graus) | visual; câmera `cabine` (vista do operador) |
 | `geometria.colisao` | formas simplificadas para colisão: `capsula` entre dois pinos, `caixa` fixa no corpo, `caixa_eixo` alinhada a dois pinos | geoms `col_*` e pares de contato |
 | `geometria.pinos` | nome → `[x, z]` na pose de referência | corpos, sites, cilindros |
 | `geometria.corpos` | árvore: `pai`, `pivo` (pino da junta), `pinos` presos ao corpo | juntas e sites do MJCF |
