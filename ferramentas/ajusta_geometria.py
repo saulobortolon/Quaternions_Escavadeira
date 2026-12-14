@@ -35,7 +35,7 @@ L1, L2, L3 = 5.7, 2.9, 1.468            # lança, braço (prospecto) e raio da c
 P_ALIVIO = 32.4e6
 ALVO = dict(A=9.88, B=9.74, C=6.72, F=9.41, G=6.53, H=3.65)
 H_GIRO = 1.00                           # altura do plano do rolamento de giro (estimativa)
-POSE_REF = np.deg2rad([15, -110, -120])  # lança (absoluto), braço e caçamba (relativos)
+POSE_REF = np.deg2rad([15, -110, -120])  # lança (absoluto), braço e caçamba (relativos); só referencial, não pose física
 LARGURA_BRACO = 105                     # prior da faixa do braço [°]: o envelope não a determina
 
 

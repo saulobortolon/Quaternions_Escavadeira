@@ -54,6 +54,35 @@ class Validador:
         r["rotacao_cacamba"] = np.rad2deg(b - a)
         return r
 
+    # ---------------- dimensões de transporte ----------------
+    def dimensoes_transporte(self):
+        """Comprimento total e altura da lança na pose de transporte (sim.pose_transporte):
+        pinos do implemento mais o raio dos olhais (geometria.colisao.raio_olhal) e a casca
+        da caçamba; a traseira é o raio de giro traseiro. Devolve também os ângulos da pose.
+        As cápsulas de colisão não servem aqui: envolvem a estrutura com folga."""
+        from . import sim
+        m, d = self.m, self.d
+        ang = sim.pose_transporte(m)
+        d.qpos[:] = m.qpos0
+        d.qpos[0:3] = [0, 0, sim._numerico(m, "altura_chassi", 0.46)]
+        d.qpos[3:7] = [1, 0, 0, 0]
+        for j, a in ang.items():
+            d.qpos[m.jnt_qposadr[m.joint(j).id]] = np.deg2rad(a)
+        sim.fechar_cadeia(m, d)
+        mujoco.mj_forward(m, d)
+        r = self.f["geometria.colisao.raio_olhal"]
+        giro = m.body("giro").id
+        pinos = np.array([d.site_xpos[i] for i in range(m.nsite)
+                          if m.site_bodyid[i] not in (0, giro, m.body("chassi").id)])
+        frente, topo = pinos[:, 0].max() + r, pinos[:, 2].max() + r
+        for i in sim.geoms_casca(m):
+            R = d.geom_xmat[i].reshape(3, 3)
+            cen = d.geom_xpos[i] + R @ m.geom_aabb[i][:3]
+            ext = np.abs(R) @ m.geom_aabb[i][3:]
+            frente, topo = max(frente, cen[0] + ext[0]), max(topo, cen[2] + ext[2])
+        tras = self.f["geometria.estrutura_superior.raio_giro_traseiro"]
+        return {"comprimento_total": tras + frente, "altura_lanca": topo}, ang
+
     # ---------------- forças ISO 6015 ----------------
     def forcas_iso6015(self):
         g = self.g
@@ -170,6 +199,10 @@ def metricas(ficha="volvo_ec200d"):
         if f.existe(f"validacao.faixas_trabalho.{k}"):
             un = "°" if k == "rotacao_cacamba" else "m"
             itens.append(("faixas", f"{k.replace('_', ' ')} [{un}]", f[f"validacao.faixas_trabalho.{k}"], val))
+    if f.existe("validacao.dimensoes_transporte"):
+        dims, _ = v.dimensoes_transporte()
+        for k, val in dims.items():
+            itens.append(("dimensoes", f"{k.replace('_', ' ')} (transporte) [m]", f[f"validacao.dimensoes_transporte.{k}"], val))
     for k, val in v.forcas_iso6015().items():
         itens.append(("forcas", f"força ISO 6015 {k} [kN]", f[f"validacao.forcas_iso6015.{k}"]/1e3, val/1e3))
     from .mjcf import GeradorMJCF

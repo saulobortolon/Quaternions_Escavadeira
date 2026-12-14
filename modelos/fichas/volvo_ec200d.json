@@ -84,7 +84,7 @@
       "inclinacao_olhar": {"valor": 15, "faixa": [5, 30], "fonte": "estimativa", "nota": "graus abaixo da horizontal da câmera interna"}
     },
     "pose_referencia": {
-      "descricao": "lança 15° acima da horizontal; braço 110° abaixo da lança; caçamba 120° fechada em relação ao braço (pose de repouso, dente fora do solo)",
+      "descricao": "lança 15° acima da horizontal; braço 110° abaixo da lança; caçamba 120° fechada em relação ao braço. É só o referencial em que os pinos são dados (ferramentas/ajusta_geometria.py), não uma pose física: com a caçamba a 99% do curso, o fundo da casca fica 0,14 m abaixo do solo. A pose física padrão (sim.carregar sem ângulos) é a de transporte, sim.pose_transporte",
       "angulos_absolutos_2d": {"lanca": 15, "braco": -95, "cacamba": -215}
     },
     "pinos": {
@@ -154,6 +154,7 @@
     "colisao": {
       "fonte_padrao": "estimativa",
       "nota": "envoltórias simples para detectar interferência; capsula entre pinos, caixa alinhada ao giro ou caixa alinhada a dois pinos (meia = semieixos; desvio = [ao longo, lateral, normal])",
+      "raio_olhal": {"valor": 0.08, "faixa": [0.05, 0.15], "nota": "raio externo dos olhais e mancais dos pinos; com os pinos, dá o contorno do implemento nas dimensões de transporte (validacao.dimensoes_transporte)"},
       "lanca_inferior": {"corpo": "lanca", "tipo": "capsula", "de": "pe_lanca", "para": "cil_braco_base", "raio": 0.30},
       "lanca_superior": {"corpo": "lanca", "tipo": "capsula", "de": "cil_braco_base", "para": "ponta_lanca", "raio": 0.25},
       "braco": {"corpo": "braco", "tipo": "capsula", "de": "cil_braco_haste", "para": "pino_cacamba", "raio": 0.22},
@@ -359,6 +360,10 @@
       "altura_descarga_max": 6.53,
       "raio_giro_frontal_min": 3.65,
       "rotacao_cacamba": 175
+    },
+    "dimensoes_transporte": {
+      "nota": "dimensões da máquina (prospecto, letras L e M) na pose de transporte usual dos desenhos: braço e caçamba todos recolhidos, lança baixada até a caçamba apoiar no chão. Conferem o perfil da casca da caçamba e os raios das formas de colisão",
+      "comprimento_total": 9.56, "altura_lanca": 2.92
     },
     "forcas_iso6015": {
       "fonte_padrao": "prospecto",

@@ -152,7 +152,10 @@ Até aqui a caçamba era uma caixa só visual; nada a tocava. A casca (`geometri
 - Várias poses de teste deixavam a caçamba abaixo do nível do chão, o que antes não importava. Agora o contato empurra a máquina, e `sim.carregar` avisa quando a pose começa enterrada.
 - Os cenários de proteção passaram a usar poses acima do solo, e continuam todos OK.
 - Os testes da hidráulica medem "no ar" (`cacamba_no_solo=False`), com os mesmos números de antes.
-- **Pendência:** na pose de referência da ficha (caçamba toda fechada, pino a 0,27 m do chão) o fundo da casca fica 0,14 m abaixo do solo. Ou o perfil perto do pino é fundo demais, ou a pose de referência não é a de apoio; a conferir com um desenho da caçamba.
+- **Pose de referência × pose física (resolvido):** na pose de referência da ficha (caçamba a 99% do curso, pino a 0,27 m do chão) o fundo da casca ficava 0,14 m abaixo do solo. A pose de referência é só o referencial em que o ajuste lista os pinos, não uma pose física. A ficha a descrevia como "pose de repouso", o que estava errado.
+  - A pose física padrão de `sim.carregar` passou a ser a **pose de transporte** (`sim.pose_transporte`): braço e caçamba recolhidos e lança baixada até a caçamba apoiar no chão, também em rampa.
+  - Nessa pose o modelo reproduz as dimensões do prospecto, agora no relatório de validação: comprimento total 9,48 × 9,56 m (−0,8%) e altura da lança 2,93 × 2,92 m (+0,3%). As medidas usam os pinos mais um raio de olhal de 0,08 m (estimativa, faixa de 0,05 a 0,15 m).
+  - Essa conferência confirma os pinos e a pose, mas **não** a profundidade da casca: ±20% de profundidade mudam a altura em só 1–2 cm, menos do que a incerteza do olhal. A profundidade continua fixada pela capacidade de 0,8 m³.
 - Mantendo a lança para baixo com a caçamba apoiada, a máquina continua girando sobre a traseira até capotar. É físico (a força no alívio sobra para isso) e deve virar evento de tombamento no Notebook 6.
 
 ## 5. Contribuições de Jaiswal et al. (2024)

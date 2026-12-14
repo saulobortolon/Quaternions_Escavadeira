@@ -17,7 +17,7 @@ sys.path.insert(0, str(RAIZ))
 from escavadeira.ficha import carregar_ficha, listar_fichas  # noqa: E402
 from escavadeira.validacao import metricas, relatorio  # noqa: E402
 
-TOLERANCIA = {"massa": 0.5, "faixas": 3.0, "forcas": 5.0}      # erro relativo máximo, %
+TOLERANCIA = {"massa": 0.5, "faixas": 3.0, "dimensoes": 3.0, "forcas": 5.0}      # erro relativo máximo, %
 TOL_TABELA = 5.0                                               # erro absoluto mediano máximo, %
 
 

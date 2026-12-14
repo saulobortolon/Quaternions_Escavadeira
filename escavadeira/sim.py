@@ -73,7 +73,9 @@ def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=No
     cacamba_no_solo: False desliga o contato da casca com o solo (hidráulica "no ar",
     poses abaixo do nível do chão); com True, avisa se a pose começa enterrada.
     angulos_deg: dict opcional {"giro":..., "lanca":..., "braco":..., "cacamba":...}
-    (ângulos de junta em graus, relativos à pose de referência do modelo)."""
+    (ângulos de junta em graus, relativos à pose de referência do modelo). Sem ele,
+    um modelo de ficha começa na pose de transporte (pose_transporte: caçamba
+    apoiada no chão); a pose de referência da ficha é só um referencial."""
     qr = quat_rampa(rampa_deg, direcao)
     if ficha is not None:
         from .mjcf import gerar_mjcf
@@ -96,6 +98,8 @@ def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=No
     pos = np.zeros(3)
     mujoco.mju_rotVecQuat(pos, np.array([0, 0, _numerico(m, "altura_chassi", 0.46)]), qr)
     d.qpos[0:3] = pos
+    if angulos_deg is None and ficha is not None and geoms_casca(m):
+        angulos_deg = pose_transporte(m)
     for j, a in (angulos_deg or {}).items():
         d.qpos[m.jnt_qposadr[m.joint(j).id]] = np.deg2rad(a)
     fechar_cadeia(m, d)
@@ -107,6 +111,54 @@ def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=No
                       "empurrar a máquina. Use uma pose mais alta ou cacamba_no_solo=False.", stacklevel=2)
     travar_comandos(m, d)
     return m, d
+
+
+def fracao_curso(m, d, cilindro):
+    """Posição do cilindro ('lanca', 'braco', 'cacamba') entre 0 (recolhido) e 1 (estendido)."""
+    k = m.tendon("cil_" + cilindro).id
+    lo, hi = m.tendon_range[k]
+    return (d.ten_length[k] - lo)/(hi - lo)
+
+
+def pose_transporte(m, folga=0.005, curso=0.995):
+    """Ângulos (graus, relativos à pose de referência) da pose de transporte dos
+    desenhos de prospecto: braço e caçamba recolhidos até `curso` (fração dos
+    cilindros, logo antes do batente) e lança baixada até a casca ficar a `folga`
+    metros do chão. É também a pose de estacionamento (caçamba no chão).
+    Precisa de um modelo gerado de ficha (com casca)."""
+    d = mujoco.MjData(m)
+    qr = m.geom_quat[m.geom("solo").id].copy()           # máquina apoiada no plano (rampa)
+    pos = np.zeros(3)
+    mujoco.mju_rotVecQuat(pos, np.array([0, 0, _numerico(m, "altura_chassi", 0.46)]), qr)
+    ang = {"lanca": 0.0, "braco": 0.0, "cacamba": 0.0}
+
+    def aplicar():
+        d.qpos[:] = m.qpos0
+        d.qpos[0:3] = pos
+        d.qpos[3:7] = qr
+        for j, a in ang.items():
+            d.qpos[m.jnt_qposadr[m.joint(j).id]] = np.deg2rad(a)
+        fechar_cadeia(m, d)
+        mujoco.mj_forward(m, d)
+
+    def bissecao(junta, erro, a, b):
+        def e(x):
+            ang[junta] = x
+            aplicar()
+            return erro()
+        ea = e(a)
+        for _ in range(40):
+            c = (a + b)/2
+            ec = e(c)
+            a, ea, b = (c, ec, b) if np.sign(ec) == np.sign(ea) else (a, ea, c)
+        ang[junta] = (a + b)/2
+
+    # braço: ângulo negativo recolhe (estende o cilindro); caçamba idem
+    bissecao("braco", lambda: fracao_curso(m, d, "braco") - curso, -60.0, 30.0)
+    bissecao("cacamba", lambda: fracao_curso(m, d, "cacamba") - curso, -60.0, 60.0)
+    bissecao("lanca", lambda: folga_cacamba_solo(m, d) - folga, -40.0, 40.0)
+    aplicar()
+    return dict(ang)
 
 
 def geoms_casca(m):

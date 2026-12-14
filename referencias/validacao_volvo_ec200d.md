@@ -12,10 +12,12 @@ Gerado por `ferramentas/valida_ficha.py`. Modelo MuJoCo gerado da ficha × dados
 | altura descarga max [m] | 6.53 | 6.518 | -0.2% |
 | raio giro frontal min [m] | 3.65 | 3.599 | -1.4% |
 | rotacao cacamba [°] | 175 | 174.8 | -0.1% |
+| comprimento total (transporte) [m] | 9.56 | 9.484 | -0.8% |
+| altura lanca (transporte) [m] | 2.92 | 2.929 | +0.3% |
 | força ISO 6015 cacamba [kN] | 126 | 126 | +0.0% |
 | força ISO 6015 braco [kN] | 92 | 94.56 | +2.8% |
 
-Inércia de giro na pose de referência (sem publicação para comparar): 1.04e+05 kg·m² (o hydrasim usa 1,5·10⁵ kg·m² para a classe PC200).
+Inércia de giro na pose de referência (sem publicação para comparar): 9.36e+04 kg·m² (o hydrasim usa 1,5·10⁵ kg·m² para a classe PC200).
 
 ## Tabela de elevação (ISO 10567), kg na ponta do braço sem caçamba
 
