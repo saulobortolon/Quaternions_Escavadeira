@@ -13,9 +13,11 @@ nb.md(r"""
 | # | Notebook | Pergunta central |
 |---|---|---|
 | **1** | **Quaternions e dinâmica de rotação** | Como descrever e integrar rotações 3D sem singularidades? |
-| 2 | Modelo multicorpo da escavadeira | Que torques as juntas precisam para mover o braço? |
-| 3 | Hidráulica, contato e segurança | Quando a máquina tomba, escorrega ou sobrecarrega os cilindros? |
-| 4 | Treinador virtual | Como avaliar a operação de um aluno-operador? |
+| 2 | Modelo multicorpo e parametrização realista | Que forças o braço exige, e quanto a máquina levanta antes de tombar? |
+| 3 | Hidráulica e não linearidades | Como o óleo, as válvulas e as folgas mudam o movimento? |
+| 4 | Objetos discretos | Como pegar, levantar e soltar toras e pedras? |
+| 5 | Escavação em argila e areia | Como cortar o solo, encher a caçamba e carregar o caminhão? |
+| 6 | Treinador virtual | Como avaliar a operação de um aluno-operador? |
 
 **Referência principal deste notebook:** B. Graf, *Quaternions and Dynamics*, EPFL, 2007 (arXiv:0811.2889).
 As equações são citadas com a numeração do artigo, por exemplo **(G-8)** para a equação (8) de Graf.

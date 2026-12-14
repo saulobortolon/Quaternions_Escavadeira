@@ -19,7 +19,7 @@ Cada notebook existe em duas versões com o **mesmo conteúdo**:
 | # | Tema | Colab | Local | Situação |
 |---|---|---|---|---|
 | 1 | Quaternions e dinâmica de rotação (Graf, 2007) | [![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/saulobortolon/Quaternions_Escavadeira/blob/main/colab/01_quaternions.ipynb) | [`local/01_quaternions.ipynb`](local/01_quaternions.ipynb) | ✅ |
-| 2 | Modelo multicorpo e parametrização realista: Newton-Euler em quaternions × MuJoCo, ficha técnica, ISO 6015, estabilidade estática e tabela de elevação (ISO 10567) | — | — | 🚧 |
+| 2 | Modelo multicorpo e parametrização realista: Newton-Euler em quaternions × MuJoCo, ficha da Volvo EC200D, trabalho virtual nos cilindros, ISO 6015, estabilidade estática e tabela de elevação (ISO 10567), caça aos erros em código gerado por IA | [![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/saulobortolon/Quaternions_Escavadeira/blob/main/colab/02_multicorpo.ipynb) | [`local/02_multicorpo.ipynb`](local/02_multicorpo.ipynb) | 📝 1ª versão |
 | 3 | Hidráulica e não linearidades: bomba e divisão de vazão, zona morta, histerese, tempo morto, compressibilidade, vazamento, atrito, folgas | — | — | 🚧 |
 | 4 | Objetos discretos: toras, pedras e blocos de meio-fio na caçamba (pegar, levantar, girar, soltar, empilhar) | — | — | 🚧 |
 | 5 | Escavação em argila e areia: corte do solo, enchimento, bota-fora ao lado da vala e carregamento de caminhão | — | — | 🚧 |
@@ -82,7 +82,7 @@ referencias/    estudo crítico das referências e relatórios de validação
 **Para editar um notebook, edite a fonte e regenere as duas versões:**
 
 ```bash
-cd ferramentas && python fonte_01_quaternions.py
+cd ferramentas && python fonte_01_quaternions.py && python fonte_02_multicorpo.py
 ```
 
 O teste automático (GitHub Actions) verifica sete coisas:
