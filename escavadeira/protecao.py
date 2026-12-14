@@ -264,6 +264,22 @@ class Assistente:
         self.a_frear = f["protecao.interferencias.desaceleracao_frenagem"]
         self.t_resposta = f["comando.constante_tempo_carretel"]
         self.dist_ant = None
+        # a coluna de óleo é uma mola: depois que o carretel fecha, a máquina ainda
+        # anda ≈ v/ω (mais o atraso de seguimento). ω = √(k/m_ef) da função mais macia
+        # (em geral o giro), com k do óleo + mangueiras e a massa efetiva na pose atual.
+        from .mjcf import GeradorMJCF
+        ger = GeradorMJCF(f)
+        mef = ger.massas_efetivas(m, self._copia(m, d))
+        k = {"giro": ger.rigidez_giro(), **{c: ger.rigidez_cilindro(c) for c in ("lanca", "braco", "cacamba")}}
+        self.escala = 1.0
+        self.tau_liberar = 1.0       # s: o fator cai na hora e volta devagar (não "ricocheteia")
+        self.omega = min(np.sqrt(k[c]/mef[c]) for c in self.FUNCOES)
+
+    @staticmethod
+    def _copia(m, d):
+        d2 = mujoco.MjData(m)
+        d2.qpos[:], d2.qvel[:] = d.qpos, 0.0
+        return d2
 
     def filtrar(self, comando, delta=0.01):
         """Aplicar DEPOIS da cadeia de comando (age sobre o carretel, como um sistema
@@ -274,12 +290,17 @@ class Assistente:
         dt = self.m.opt.timestep
         v_ap = 0.0 if self.dist_ant is None else max(0.0, (self.dist_ant - dist)/dt)
         self.dist_ant = dist
-        d_parada = v_ap*self.t_resposta + v_ap**2/(2*self.a_frear)
+        d_parada = v_ap*(self.t_resposta + 1.5/self.omega) + v_ap**2/(2*self.a_frear)
         dist_ef = dist - d_parada
         self.atuando = False
-        if dist_ef >= self.d_alerta:
+        alvo = float(np.clip((dist_ef - self.d_min)/(self.d_alerta - self.d_min), 0.0, 1.0))
+        if alvo < self.escala:
+            self.escala = alvo
+        else:
+            self.escala += dt/self.tau_liberar*(alvo - self.escala)
+        if self.escala >= 0.999:
             return comando
-        escala = np.clip((dist_ef - self.d_min)/(self.d_alerta - self.d_min), 0.0, 1.0)
+        escala = self.escala
         d2 = self.d2
         for k, fn in enumerate(self.FUNCOES):
             if abs(comando[k]) < 1e-6:

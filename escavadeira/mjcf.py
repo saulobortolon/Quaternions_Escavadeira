@@ -94,19 +94,21 @@ class GeradorMJCF:
 
     # ---------- hidráulica ----------
     def rigidez_cilindro(self, nome):
-        """k = n·β·(A_cab²/V_cab + A_haste²/V_haste) a meio curso [N/m]."""
+        """k = n·(β_cab·A_cab²/V_cab + β_haste·A_haste²/V_haste) a meio curso [N/m],
+        com β efetivo de óleo + mangueiras (escavadeira/hidraulica.py, eq. 13 de Jaiswal 2024)."""
+        from .hidraulica import modulo_efetivo
         c = self.g.cilindros[nome]
-        beta = self.f["hidraulica.fluido.modulo_volumetrico"]
         V0 = self.f[f"hidraulica.funcoes.{nome}.volume_morto"]
         y = c["curso"]/2
         Va, Vb = V0 + c["A_cab"]*y, V0 + c["A_haste"]*(c["curso"] - y)
-        return c["n"]*beta*(c["A_cab"]**2/Va + c["A_haste"]**2/Vb)
+        ba, bb = modulo_efetivo(self.f, V0, Va), modulo_efetivo(self.f, V0, Vb)
+        return c["n"]*(ba*c["A_cab"]**2/Va + bb*c["A_haste"]**2/Vb)
 
     def rigidez_giro(self):
+        from .hidraulica import modulo_efetivo
         D = self.f["hidraulica.funcoes.giro.deslocamento_equivalente"]
-        beta = self.f["hidraulica.fluido.modulo_volumetrico"]
         V0 = self.f["hidraulica.funcoes.giro.volume_morto"]
-        return beta*D**2*(2/V0)
+        return modulo_efetivo(self.f, V0, V0)*D**2*(2/V0)
 
     def velocidades_max(self):
         """Velocidades em vazio: giro [rad/s] e cilindros [m/s], com a vazão das bombas da função."""
@@ -168,7 +170,9 @@ class GeradorMJCF:
         return linhas
 
     # ---------- XML ----------
-    def xml(self, kv=None):
+    def xml(self, kv=None, hidraulica="servo"):
+        """hidraulica="servo": atuadores de posição (k e kv da linearização);
+        "pressao": atuadores de força, comandados por escavadeira/hidraulica.py."""
         f, g = self.f, self.g
         mr = "geometria.material_rodante"
         bitola, sapata = f[f"{mr}.bitola"], f[f"{mr}.largura_sapata"]
@@ -239,18 +243,26 @@ class GeradorMJCF:
         tendoes, atuadores, sensores = [], [], []
         for nome, c in g.cilindros.items():
             L0, L1 = c["L_min"], c["L_min"] + c["curso"]
-            tendoes.append(f'    <spatial name="cil_{nome}" range="{L0:.6g} {L1:.6g}" '
+            tendoes.append(f'    <spatial name="cil_{nome}" range="{L0:.6g} {L1:.6g}" solreflimit="0.005 1" '
                            f'damping="{c["n"]*visc:.6g}" frictionloss="{c["n"]*coul:.6g}">'
                            f'<site site="{site_de[c["base"]]}"/><site site="{site_de[c["haste"]]}"/></spatial>')
             p = f[f"hidraulica.funcoes.{nome}.pressao_alivio"]
             fmax, fmin = p*c["A_cab"]*c["n"], -p*c["A_haste"]*c["n"]
-            atuadores.append(f'    <position name="{nome}" tendon="cil_{nome}" kp="{self.rigidez_cilindro(nome):.6g}" '
-                             f'kv="{kv.get(nome, 0.0):.6g}" forcerange="{fmin:.6g} {fmax:.6g}"/>')
+            if hidraulica == "pressao":
+                atuadores.append(f'    <motor name="{nome}" tendon="cil_{nome}" gear="1" '
+                                 f'ctrlrange="{fmin:.6g} {fmax:.6g}" forcerange="{fmin:.6g} {fmax:.6g}"/>')
+            else:
+                atuadores.append(f'    <position name="{nome}" tendon="cil_{nome}" kp="{self.rigidez_cilindro(nome):.6g}" '
+                                 f'kv="{kv.get(nome, 0.0):.6g}" forcerange="{fmin:.6g} {fmax:.6g}"/>')
             sensores += [f'    <actuatorfrc name="F_{nome}" actuator="{nome}"/>',
                          f'    <tendonpos name="curso_{nome}" tendon="cil_{nome}"/>']
         tg = f["hidraulica.funcoes.giro.torque_max"]
-        atuadores.insert(0, f'    <position name="giro" joint="giro" kp="{self.rigidez_giro():.6g}" '
-                            f'kv="{kv.get("giro", 0.0):.6g}" forcerange="{-tg:.6g} {tg:.6g}"/>')
+        if hidraulica == "pressao":
+            atuadores.insert(0, f'    <motor name="giro" joint="giro" gear="1" '
+                                f'ctrlrange="{-tg:.6g} {tg:.6g}" forcerange="{-tg:.6g} {tg:.6g}"/>')
+        else:
+            atuadores.insert(0, f'    <position name="giro" joint="giro" kp="{self.rigidez_giro():.6g}" '
+                                f'kv="{kv.get("giro", 0.0):.6g}" forcerange="{-tg:.6g} {tg:.6g}"/>')
         conexoes = []
         for fc in g.fechamentos:
             a = fc["corpo_a"]
@@ -268,6 +280,7 @@ class GeradorMJCF:
   <custom>
     <numeric name="altura_chassi" data="0.005"/>
     <numeric name="vmax" data="{_f(vmax)}"/>
+    <numeric name="hidraulica_pressao" data="{1 if hidraulica == "pressao" else 0}"/>
   </custom>
   <default>
     <geom contype="0" conaffinity="0" density="0" rgba="0.95 0.7 0.1 1"/>
@@ -368,12 +381,15 @@ def _denso_efc(m, d):
     return J
 
 
-def gerar_mjcf(ficha):
-    """Texto MJCF da ficha, com kv calculado pela massa efetiva na pose de referência."""
+def gerar_mjcf(ficha, hidraulica="servo"):
+    """Texto MJCF da ficha. hidraulica="servo": kv calculado pela massa efetiva na
+    pose de referência; "pressao": atuadores de força para escavadeira/hidraulica.py."""
     import mujoco
     from .ficha import carregar_ficha
     ficha = carregar_ficha(ficha)
     ger = GeradorMJCF(ficha)
+    if hidraulica == "pressao":
+        return ger.xml(hidraulica="pressao")
     m = mujoco.MjModel.from_xml_string(ger.xml())
     d = mujoco.MjData(m)
     mef = ger.massas_efetivas(m, d)

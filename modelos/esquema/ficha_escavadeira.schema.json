@@ -41,6 +41,19 @@
       },
       "additionalProperties": false
     },
+    "caracteristica_vazao": {
+      "description": "curva vazão relativa × abertura do carretel (Jaiswal et al. 2024, Fig. 3)",
+      "type": "object",
+      "properties": {
+        "fonte_padrao": {"type": "string"}, "nota": {"type": "string"},
+        "forma": {"enum": ["linear", "abertura_rapida", "igual_porcentagem"]},
+        "mistura": {"$ref": "#/$defs/valor"},
+        "expoente_abertura_rapida": {"$ref": "#/$defs/valor"},
+        "razao_igual_porcentagem": {"$ref": "#/$defs/valor"},
+        "pontos": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 2}
+      },
+      "additionalProperties": false
+    },
     "componente_massa": {
       "type": "object",
       "required": ["massa", "cm"],
@@ -155,7 +168,9 @@
         "constante_tempo_carretel": {"$ref": "#/$defs/valor"},
         "zona_morta": {"$ref": "#/$defs/valor"},
         "histerese": {"$ref": "#/$defs/valor"},
-        "por_funcao": {"type": "object"}
+        "caracteristica_vazao": {"$ref": "#/$defs/caracteristica_vazao"},
+        "por_funcao": {"type": "object", "additionalProperties": {"type": "object",
+          "properties": {"caracteristica_vazao": {"$ref": "#/$defs/caracteristica_vazao"}}}}
       }
     },
     "folgas": {"allOf": [{"$ref": "#/$defs/secao"}]},

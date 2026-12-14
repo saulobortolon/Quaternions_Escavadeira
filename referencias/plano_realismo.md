@@ -118,13 +118,50 @@ A máquina não pode se danificar por operação descuidada. Por isso a ficha ga
 
 **Duas correções na física do controle por taxa (só nos modelos de ficha):**
 - **Anti-windup físico:** a referência fica no máximo `F_alívio/k` à frente da posição real, que é a compressão da coluna de óleo até abrir o alívio. Sem isso, a referência integrada "acumulava" movimento contra um obstáculo e o despejava depois. Também por isso a referência pode passar até `F_alívio/k` do batente: com a alavanca mantida no fim de curso, o pistão encosta e o alívio abre, como na máquina real.
-- **Amortecimento de fim de curso:** limita a velocidade **real** do cilindro, pela relação de regime do servo `v = (kp/kv)·(ref − pos)`, e não só a da referência. Resultado: a máquina nova chega ao batente da caçamba a 0,045 m/s, sem alerta, e a gasta chega a 0,15 m/s, com alerta.
+- **Amortecimento de fim de curso:** é um amortecimento do tendão, ligado só na zona do amortecedor e só em direção ao batente, integrado de forma implícita pelo MuJoCo. Com a força no alívio, a chegada ao batente fica em `fator_velocidade_residual × vmax`. Resultado: a máquina nova chega a ~0,06 m/s, sem alerta (limiar 0,10 m/s), e a gasta a ~0,15 m/s, com alerta.
 
 **Limitação:** o modelo é de corpos rígidos, então um impacto gera picos de momento irreais (MN·m em 2 ms). O momento lateral é filtrado com τ = 0,05 s, o 1º modo estimado da estrutura (~3 Hz). Modelar a flexibilidade da lança fica como extensão possível do Notebook 3.
 
 **Limiares:** são hipóteses com faixa. O momento lateral de alerta, 80 kN·m, fica logo acima do que o giro livre com a alavanca toda produz (~67 kN·m, perto do torque de giro do prospecto).
 
-## 5. O que ainda depende de decisão ou de dados
+## 5. Contribuições de Jaiswal et al. (2024)
+**Referência:** Jaiswal, Jiang, Xiang, Nikitina, Khadim e Mikkola, "Gamification of control valves in real-time multibody simulation of an excavator", *Multibody System Dynamics* 65:357–375, 2024. [doi:10.1007/s11044-024-10041-1](https://doi.org/10.1007/s11044-024-10041-1); CC-BY 4.0.
+
+O grupo da LUT (Mikkola) simulou uma Hitachi ZX240G (22,4 t):
+- **mecânica:** modelo multicorpo semirrecursivo;
+- **hidráulica:** volumes concentrados;
+- **jogo:** 3 níveis (carregar 1 t, carregar 3 t, deslocar e carregar 3 t), pontos, ranking e escolha da curva de vazão das válvulas.
+
+**Críticas:**
+- a amostra é pequena (16 alunos, 44 sessões) e as curvas foram sorteadas, e os próprios autores não tiram conclusão sobre a melhor curva;
+- não publicam a fórmula da pontuação, o código nem os dados;
+- a pontuação não considera segurança nem autodano.
+
+**Incorporado ao nosso modelo:**
+1. **Módulo efetivo com mangueiras (eq. 13):** `hidraulica.fluido.modulo_mangueiras`. Entra nos dois modelos e baixa a rigidez, sobretudo a do giro, cujo volume é quase todo de mangueira.
+2. **Modelo de pressões (eqs. 12–17):** `escavadeira/hidraulica.py`, como alternativa ao servo. Além do artigo, acrescentamos:
+   - load sensing com limite de potência e divisão de vazão;
+   - compensador que reduz a vazão perto do alívio, o que evita um ciclo-limite numérico;
+   - razão de velocidade de recolhimento;
+   - amortecedor de fim de curso na cavidade do cabeçote;
+   - antirricochete do giro.
+
+   O servo continua como padrão do Notebook 2. O Notebook 3 deriva o servo como linearização deste modelo.
+3. **Característica de vazão das válvulas (Fig. 3, eq. 18):** `comando.caracteristica_vazao`. O teste `ferramentas/testa_hidraulica.py` reproduz o resultado qualitativo da Fig. 11: com o joystick em rampa, a abertura rápida chega a meia velocidade em 0,57 s, a linear em 1,06 s e a igual porcentagem em 1,49 s.
+
+**Para o Notebook 4 (jogo):**
+- níveis progressivos com objetivos mensuráveis, como os do artigo;
+- pontuação = produtividade e tempo **menos penalidades** de tombamento, escorregamento e eventos de autodano;
+- ranking da turma;
+- trajetória da caçamba em relação ao material rodante como medida de precisão (Fig. 10);
+- curva de vazão como escolha do jogador, agora com efeito medido.
+
+**Achados ao implementar:**
+- Com a entrada como fonte de vazão ideal e o alívio como corte seco, o recolhimento entra em ciclo-limite. A vazão pedida Q/A_haste exigiria 20 MPa na saída. Isso se corrige com a razão de recolhimento e com o compensador suave.
+- O assistente anticolisão precisa prever o curso a mais da mola de óleo depois que o carretel fecha (≈ 1,5·v/ω). Com β efetivo menor, o giro oscila a ~0,7 Hz ao parar.
+- No modelo servo, o anti-windup tem de descontar o atraso por amortecimento (`kv/kp·|v|`). Sem isso, o giro ficava limitado a 0,48 rad/s.
+
+## 6. O que ainda depende de decisão ou de dados
 - **Máquina de referência:** a EC200D é a primeira ficha. Outra máquina entra como outra ficha, sem mudar o código.
-- **Arquitetura hidráulica:** a EC200D tem pilotagem hidráulica a 3,9 MPa e *Load Sensing* com confluxo e prioridades. O limite de potência e a divisão de vazão ficam para o Notebook 3.
+- **Arquitetura hidráulica:** a EC200D tem pilotagem hidráulica a 3,9 MPa e *Load Sensing* com confluxo e prioridades. O limite de potência e a divisão de vazão já estão no modelo de pressões (§5), de forma simplificada: divisão proporcional, sem prioridades, regeneração nem confluxo detalhado. O Notebook 3 os explora.
 - **Folgas e tempos de válvula reais:** continuam como faixas. Uma campanha de medição dos alunos numa máquina real (IMUs, pressões de pilotagem, relógio comparador nos pinos) viraria uma ficha derivada com `"tipo": "medicao"`.

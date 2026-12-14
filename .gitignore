@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 .DS_Store
 ferramentas/_envelope.npy
+MUJOCO_LOG.TXT

@@ -59,6 +59,7 @@ escavadeira/    biblioteca comum
   comando.py      joystick -> carretel: histerese, tempo morto, linha piloto, zona morta
   validacao.py    modelo × prospecto: faixas de trabalho, ISO 6015, tabela de elevação ISO 10567
   protecao.py     autodano: interferências, fim de curso, alívio, esforço lateral; assistente anticolisão
+  hidraulica.py   modelo de pressões (volumes concentrados): bombas LS, orifícios, alívio, divisão de vazão
 modelos/
   fichas/         fichas de máquina em JSON (formato em fichas/FORMATO.md)
   esquema/        esquema JSON das fichas
@@ -67,7 +68,9 @@ ferramentas/
   fonte_XX_*.py   FONTE de cada notebook (gera as versões colab/ e local/)
   valida_mujoco.py  testes: identidades de Graf e RNEA × MuJoCo (precisão de máquina)
   valida_ficha.py   testes: fichas válidas e modelo × dados publicados
-  testa_protecao.py cenários de operação cuidadosa e descuidada × eventos de autodano
+  testa_protecao.py cenários de operação cuidadosa e descuidada × eventos de autodano (nos dois modelos hidráulicos)
+  testa_hidraulica.py velocidades, carga parada, limite de potência, divisão de vazão, curvas de vazão
+  figura_curvas_vazao.py gera referencias/curvas_vazao.png
   ajusta_geometria.py  reconstrói pinos e massas a partir do prospecto (precisa de scipy)
 referencias/    estudo crítico das referências e relatórios de validação
 ```
@@ -78,11 +81,12 @@ referencias/    estudo crítico das referências e relatórios de validação
 cd ferramentas && python fonte_01_quaternions.py
 ```
 
-O teste automático (GitHub Actions) verifica cinco coisas:
+O teste automático (GitHub Actions) verifica seis coisas:
 - os notebooks estão em dia com as fontes;
 - a biblioteca reproduz o MuJoCo;
 - as fichas de máquina são válidas e o modelo gerado confere com os dados publicados;
 - a proteção contra autodano detecta (ou evita) os danos dos cenários de teste;
+- os dois modelos hidráulicos (servo e pressões) têm as velocidades, os limites e a divisão de vazão esperados;
 - todos os notebooks locais executam sem erro.
 
 ## Modelo da máquina: fichas em JSON
@@ -100,7 +104,23 @@ Cada valor traz a sua **fonte** (catálogo, norma, artigo, software, ajuste, est
 from escavadeira import sim
 m, d = sim.carregar(ficha="volvo_ec200d", rampa_deg=10, carga=1500)
 c = sim.ControleTaxa(m, d, ficha="volvo_ec200d")      # joystick com tempo morto, histerese e zona morta da ficha
+
+# hidráulica com as pressões das câmaras como estado (Jaiswal et al. 2024)
+m, d = sim.carregar(ficha="volvo_ec200d", hidraulica="pressao")
+c = sim.criar_controle(m, d, ficha="volvo_ec200d")   # mesma interface: c.aplicar(joystick, dt)
 ```
+
+Há dois modelos hidráulicos:
+- **servo** (padrão): cada cilindro é uma mola de óleo amortecida, a linearização;
+- **pressão**: as pressões são o estado, como no método dos volumes concentrados de Jaiswal et al., *Multibody System Dynamics* 65 (2024).
+
+No segundo aparecem fenômenos que o primeiro não tem:
+- a velocidade cai com carga pesada quando falta potência;
+- as funções disputam a vazão das bombas;
+- a lança desce mais rápido carregada;
+- o giro freia pela pressão.
+
+A ficha também traz a **característica de vazão** das válvulas (linear, abertura rápida ou igual porcentagem), que muda a suavidade da operação ([figura](referencias/curvas_vazao.png)).
 
 A primeira ficha é a **Volvo EC200D** (19,8 t), feita com os dados do prospecto do fabricante. As posições dos pinos e as massas que o prospecto não traz foram **ajustadas** aos resultados que ele publica. O modelo gerado reproduz:
 - as faixas de trabalho e as forças ISO 6015 com erro de até 3%;

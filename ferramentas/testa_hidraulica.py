@@ -1,0 +1,149 @@
+"""Testes dos dois modelos hidráulicos gerados da ficha do EC200D:
+
+- servo:   cada cilindro é um servo de posição (linearização do modelo de pressões);
+- pressao: pressões das câmaras como estado (escavadeira/hidraulica.py), seguindo
+           Jaiswal et al., Multibody Syst. Dyn. 65 (2024).
+
+Verifica velocidades em vazio, carga parada, limite de potência, divisão de vazão
+e o efeito da característica de vazão das válvulas (Fig. 11 do artigo).
+Roda no CI:  python ferramentas/testa_hidraulica.py
+"""
+import os
+import sys
+
+import mujoco
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from escavadeira import sim                          # noqa: E402
+from escavadeira.comando import curva_vazao          # noqa: E402
+from escavadeira.ficha import carregar_ficha         # noqa: E402
+
+FICHA = "volvo_ec200d"
+POSE = {"lanca": -7, "braco": 25, "cacamba": 78}     # meio dos cursos
+FUNCOES = ("giro", "lanca", "braco", "cacamba")
+
+
+def preparar(modo, ficha=FICHA, carga=0.0, pose=POSE):
+    m, d = sim.carregar(ficha=ficha, hidraulica=modo, angulos_deg=pose, carga=carga)
+    c = sim.criar_controle(m, d, ficha=ficha)
+    for _ in range(250):
+        c.aplicar([0, 0, 0, 0], m.opt.timestep)
+        mujoco.mj_step(m, d)
+    return m, d, c
+
+
+def velocidade(m, d, k):
+    if k == 0:
+        return d.qvel[m.jnt_dofadr[m.joint("giro").id]]
+    return d.ten_velocity[m.tendon("cil_" + FUNCOES[k]).id]
+
+
+def correr(modo, joystick, T=1.0, janela=(0.6, 1.0), k=None, **kw):
+    """Velocidade média da função k na janela de tempo; joystick pode ser função de t."""
+    m, d, c = preparar(modo, **kw)
+    k = int(np.argmax(np.abs(joystick))) if k is None else k
+    vs, info = [], {}
+    for n in range(int(T/m.opt.timestep)):
+        t = n*m.opt.timestep
+        c.aplicar(joystick(t) if callable(joystick) else joystick, m.opt.timestep)
+        mujoco.mj_step(m, d)
+        if janela[0] <= t <= janela[1]:
+            vs.append(velocidade(m, d, k))
+    if modo == "pressao":
+        info = {"p_bomba": c.p_bomba, "Q_bomba": c.Q_bomba, "alivio": c.no_alivio.copy()}
+    return float(np.mean(vs)), info
+
+
+def verifica(nome, ok, detalhe):
+    print(f"{'OK  ' if ok else 'FALHA'} {nome}: {detalhe}")
+    return 0 if ok else 1
+
+
+def main():
+    f = carregar_ficha(FICHA)
+    falhas = 0
+
+    # 1. curvas de vazão (Fig. 3 do artigo): extremos e ordem
+    curvas = {forma: curva_vazao(f.alterar("comando.caracteristica_vazao.forma", forma))
+              for forma in ("linear", "abertura_rapida", "igual_porcentagem")}
+    u = np.linspace(0, 1, 101)
+    ok = all(abs(q(0.0)) < 1e-12 and abs(q(1.0) - 1) < 1e-12 and np.all(np.diff(q(u)) >= 0) for q in curvas.values())
+    q3 = {k: float(q(1/3)) for k, q in curvas.items()}
+    ok &= q3["abertura_rapida"] > q3["linear"] > q3["igual_porcentagem"]
+    falhas += verifica("curvas de vazão", ok, "q(1/3) = " + ", ".join(f"{k} {v:.2f}" for k, v in q3.items()))
+
+    # 2. velocidades em vazio a pleno comando: as do modelo (servo) e as nominais (pressões)
+    m, _, cp = preparar("pressao")
+    vmax_servo = sim._numerico(m, "vmax", None)
+    k_rec = f["hidraulica.valvulas.razao_velocidade_recolhimento"]
+    for k, fn in enumerate(FUNCOES):
+        for s in (1, -1):
+            j = np.zeros(4)
+            j[k] = s
+            T, jan = (2.5, (2.0, 2.5)) if fn == "giro" else (1.0, (0.6, 1.0))
+            vs, _ = correr("servo", j, T, jan)
+            vp, _ = correr("pressao", j, T, jan)
+            nominal_p = cp.VMAX[k]*(k_rec if (s < 0 and fn != "giro") else 1.0)
+            # o giro ainda acelera (limitado pelo torque): só confere a ordem de grandeza
+            tol = 0.5 if fn == "giro" else 0.15
+            # descendo, a lança vai mais rápido que o nominal: o peso empurra o óleo
+            # pelo orifício de saída (é o que a válvula de saída controla)
+            acima = 0.35 if (fn == "lanca" and s < 0) else tol
+            r = abs(vp)/nominal_p
+            ok = abs(abs(vs)/vmax_servo[k] - 1) < tol and 1 - tol < r < 1 + acima and np.sign(vp) == s
+            falhas += verifica(f"velocidade {fn} {'+' if s > 0 else '−'}", ok,
+                               f"servo {vs:+.3f} (vmax {vmax_servo[k]:.3f}); pressões {vp:+.3f} (nominal {nominal_p:.3f})")
+
+    # 3. carga parada: o implemento não pode cair com os joysticks no neutro
+    for modo in ("servo", "pressao"):
+        m, d, c = preparar(modo, carga=2000)
+        p0 = d.site("dente").xpos.copy()
+        for _ in range(1500):
+            c.aplicar([0, 0, 0, 0], m.opt.timestep)
+            mujoco.mj_step(m, d)
+        deriva = np.linalg.norm(d.site("dente").xpos - p0)
+        falhas += verifica(f"segura 2 t parado 3 s ({modo})", deriva < 0.02, f"deriva {1e3*deriva:.1f} mm")
+
+    # 4. limite de potência (só no modelo de pressões): carga pesada sobe mais devagar
+    v0, i0 = correr("pressao", [0, 1, 0, 0])
+    v6, i6 = correr("pressao", [0, 1, 0, 0], carga=6000)
+    P = i6["p_bomba"]*i6["Q_bomba"]
+    Pmax = f["hidraulica.bombas.potencia_motor"]*f["hidraulica.bombas.rendimento_global"]
+    falhas += verifica("limite de potência", v6 < 0.8*v0 and P <= 1.02*Pmax,
+                       f"lança sobe a {v0:.3f} m/s vazia e {v6:.3f} m/s com 6 t; "
+                       f"p·Q = {P/1e3:.0f} kW (limite {Pmax/1e3:.0f} kW)")
+
+    # 5. divisão de vazão: três funções juntas pedem mais que as bombas dão
+    vj, ij = correr("pressao", [0, 1, 1, 1], k=1)
+    Qb = f["hidraulica.bombas.quantidade"]*f["hidraulica.bombas.vazao_max"]
+    falhas += verifica("divisão de vazão", vj < 0.8*v0 and ij["Q_bomba"] <= 1.001*Qb,
+                       f"lança sozinha {v0:.3f} m/s, com braço e caçamba {vj:.3f} m/s; "
+                       f"Q = {ij['Q_bomba']*6e4:.0f} L/min (máx {Qb*6e4:.0f})")
+
+    # 6. Fig. 11 do artigo: com o joystick em rampa, a abertura rápida acelera antes
+    def rampa(t):
+        return [0, min(t/1.5, 1.0), 0, 0]
+    t50 = {}
+    for forma in ("abertura_rapida", "linear", "igual_porcentagem"):
+        fx = f.alterar("comando.caracteristica_vazao.forma", forma)
+        m, d, c = preparar("pressao", ficha=fx)
+        v_alvo, t50[forma] = 0.5*c.VMAX[1], np.inf
+        for n in range(int(2.0/m.opt.timestep)):
+            c.aplicar(rampa(n*m.opt.timestep), m.opt.timestep)
+            mujoco.mj_step(m, d)
+            if velocidade(m, d, 1) >= v_alvo:
+                t50[forma] = n*m.opt.timestep
+                break
+    ok = t50["abertura_rapida"] < t50["linear"] < t50["igual_porcentagem"]
+    falhas += verifica("característica de vazão × resposta", ok,
+                       "tempo até meia velocidade com o joystick em rampa: "
+                       + ", ".join(f"{k} {v:.2f} s" for k, v in t50.items()))
+
+    if falhas:
+        sys.exit(f"{falhas} verificação(ões) falharam")
+    print("Hidráulica: todas as verificações OK")
+
+
+if __name__ == "__main__":
+    main()

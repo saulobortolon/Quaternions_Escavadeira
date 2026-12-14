@@ -1,7 +1,11 @@
 """Testes da proteção contra autodano (escavadeira/protecao.py) com a ficha do EC200D.
 
 Cada cenário é uma operação, cuidadosa ou descuidada, e diz quais eventos o
-MonitorDanos deve registrar. Roda no CI:  python ferramentas/testa_protecao.py
+MonitorDanos deve registrar. Os cenários rodam com os dois modelos hidráulicos
+(servo de posição e pressões como estado). Roda no CI:
+
+    python ferramentas/testa_protecao.py            # os dois modelos
+    python ferramentas/testa_protecao.py pressao    # só um
 """
 import os
 import sys
@@ -15,11 +19,12 @@ from escavadeira import sim                      # noqa: E402
 from escavadeira.protecao import MonitorDanos    # noqa: E402
 
 
-def rodar(ficha, angulos, comando, T, assistencia=False, carga=0.0):
-    m, d = sim.carregar(ficha=ficha, angulos_deg=angulos, carga=carga)
-    for _ in range(250):                                  # assenta a máquina
+def rodar(ficha, angulos, comando, T, assistencia=False, carga=0.0, hidraulica="servo"):
+    m, d = sim.carregar(ficha=ficha, angulos_deg=angulos, carga=carga, hidraulica=hidraulica)
+    c = sim.criar_controle(m, d, ficha=ficha, assistencia=assistencia)
+    for _ in range(250):                                  # assenta a máquina, joysticks no neutro
+        c.aplicar([0, 0, 0, 0], m.opt.timestep)
         mujoco.mj_step(m, d)
-    c = sim.ControleTaxa(m, d, ficha=ficha, assistencia=assistencia)
     mon = MonitorDanos(m, d, ficha)
     t0 = d.time
     for _ in range(int(T/m.opt.timestep)):
@@ -69,10 +74,13 @@ CENARIOS = [
 
 
 def main():
+    modos = sys.argv[1:] or ["servo", "pressao"]
     falhas = 0
-    for nome, args, ok, explicacao in CENARIOS:
+    for modo, (nome, args, ok, explicacao) in [(mo, c) for mo in modos for c in CENARIOS]:
+        nome = f"[{modo}] {nome}"
         t = time.time()
-        mon = rodar(*args)
+        args = list(args) + [False, 0.0][len(args) - 4:]
+        mon = rodar(*args, hidraulica=modo)
         r = mon.resumo()
         passou = ok(r, mon)
         falhas += not passou

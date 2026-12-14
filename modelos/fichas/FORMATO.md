@@ -51,8 +51,8 @@ Todo valor numérico pode ser escrito de duas formas:
 | `geometria.fechamentos` | laços fechados (quadrilátero da caçamba): dois corpos que compartilham um pino | `<connect>` |
 | `geometria.cilindros` | pinos de base e haste, diâmetros, curso, comprimento recolhido, quantidade | tendões com limites = curso |
 | `massas.corpos` | massa, CG e caixa equivalente (ou `inercia` explícita), por corpo ou por componentes | `<inertial>` |
-| `hidraulica` | arquitetura, fluido (β), bombas, funções (alívio, volumes mortos, ζ), motor de giro, vazamento, atritos | rigidez e amortecimento dos atuadores, forças máximas, velocidades |
-| `comando` | tempo morto, constantes de tempo (linha piloto e carretel), zona morta, histerese; `por_funcao` sobrepõe | `escavadeira/comando.py` |
+| `hidraulica` | arquitetura, fluido (β do óleo e das mangueiras), bombas, funções (alívio, volumes mortos, ζ), motor de giro, válvulas (`valvulas`: margem do load sensing, Δp de saída, razão de velocidade de recolhimento, antirricochete), vazamento, atritos | rigidez e amortecimento dos atuadores, forças máximas, velocidades; modelo de pressões |
+| `comando` | tempo morto, constantes de tempo (linha piloto e carretel), zona morta, histerese, característica de vazão das válvulas; `por_funcao` sobrepõe | `escavadeira/comando.py` |
 | `folgas` | folga diametral dos pinos (nova e limite de desgaste), folgas do giro | Notebook 3 (ainda não entram no MJCF) |
 | `protecao` | pares que não podem se tocar, distâncias de alerta, amortecimento e velocidades de fim de curso, tempos de alívio, momento lateral no pé da lança | `escavadeira/protecao.py`, `sim.ControleTaxa` |
 | `validacao` | faixas de trabalho, forças ISO 6015, giro, tabela de elevação ISO 10567 | `ferramentas/valida_ficha.py` |
@@ -67,11 +67,47 @@ Todo valor numérico pode ser escrito de duas formas:
 
 ### Como as grandezas físicas viram parâmetros do MuJoCo
 
-- **Rigidez do óleo:** `k = n·β·(A²/V_cab + A_a²/V_haste)` a meio curso, com `V = volume_morto + área × curso/2`.
+- **Rigidez do óleo:** `k = n·(β_cab·A²/V_cab + β_haste·A_a²/V_haste)` a meio curso, com `V = volume_morto + área × curso/2`. O β de cada câmara é o **efetivo** de óleo + mangueiras (eq. 13 de Jaiswal et al. 2024): `1/β_ef = 1/β_óleo + (V_morto/V)/β_mangueira`.
 - **Amortecimento:** `kv = 2ζ·√(k·m_ef)`. A massa efetiva `m_ef` vista pelo cilindro é calculada no próprio modelo, com o quadrilátero fechado.
 - **Força máxima:** pressão de alívio × área do pistão (avanço) e × área anular (retorno).
 - **Atrito do cilindro:** a parte viscosa vira o `damping` do tendão e a de Coulomb, o `frictionloss`.
-- **Velocidades máximas em vazio:** `vazão das bombas da função / área`. O limite de potência das bombas fica para o Notebook 3.
+- **Velocidades máximas em vazio:** `vazão das bombas da função / área`.
+
+### Dois modelos hidráulicos
+
+`sim.carregar(ficha=..., hidraulica=...)` gera um de dois modelos. `sim.criar_controle(m, d, ficha=...)` devolve o controle certo para cada um, com a mesma interface `aplicar(joystick, dt)`.
+
+| | `"servo"` (padrão) | `"pressao"` |
+|---|---|---|
+| Atuador | servo de posição (`kp`, `kv` acima) | força `p_a·A_a − p_b·A_b` |
+| Estado hidráulico | nenhum (a referência integra a velocidade) | pressão de cada câmara |
+| Controle | `sim.ControleTaxa` | `escavadeira/hidraulica.py`, `ControleHidraulico` |
+| Velocidade × carga | não depende da carga até o alívio | cai quando falta potência; descer com carga é mais rápido |
+| Funções simultâneas | independentes | dividem a vazão das bombas |
+| Custo (EC200D) | ~30× o tempo real | ~14× o tempo real |
+
+O modelo de pressões segue o método dos volumes concentrados de Jaiswal et al. (2024):
+- `ṗ = β_ef/V·(−dV/dt + ΣQ)`;
+- entrada compensada (load sensing), com a vazão pedida = abertura × vazão nominal, que cai perto do alívio;
+- saída por orifício `Q = C·u·√Δp`, dimensionado por `queda_pressao_saida`;
+- divisão de vazão quando a soma passa da vazão ou da potência das bombas;
+- alívio e anticavitação por câmara;
+- vazamento interno;
+- válvula antirricochete do giro.
+
+O modelo servo é a linearização desse: `k` é a derivada da força em relação ao curso com as câmaras fechadas.
+
+### Característica de vazão das válvulas
+
+`comando.caracteristica_vazao` dá a curva vazão relativa × abertura do carretel, aplicada depois da zona morta (Jaiswal et al. 2024, Fig. 3):
+
+| `forma` | `q(u)` | Efeito na operação |
+|---|---|---|
+| `linear` | `u` | |
+| `abertura_rapida` | `1 − (1 − u)^k`, `k = expoente_abertura_rapida` | resposta brusca, pouca resolução no início |
+| `igual_porcentagem` | `(R^u − 1)/(R − 1)`, `R = razao_igual_porcentagem` | controle fino perto do neutro |
+
+`mistura` (0..1) leva da reta à forma escolhida, como o controle deslizante do artigo. `pontos: [[u, q], ...]` substitui a fórmula por uma tabela, por exemplo a curva medida de uma válvula. `por_funcao.<f>.caracteristica_vazao` vale só para uma função. A figura [`referencias/curvas_vazao.png`](../../referencias/curvas_vazao.png) mostra as três curvas e a resposta da lança a uma rampa do joystick.
 
 ### Proteção contra autodano (`protecao`)
 
@@ -85,7 +121,11 @@ O monitor (`escavadeira/protecao.py`, classe `MonitorDanos`) registra quatro tip
 | `esforco_lateral` | momento fora do plano no pino do pé da lança: varrer com o giro ou bater de lado. É filtrado com a constante de tempo da estrutura flexível. | `momento_alerta`, `momento_dano`, `constante_tempo_filtro` |
 
 Dois parâmetros mudam a dinâmica, e não só a contagem de eventos:
-- **Amortecimento de fim de curso:** nos últimos `comprimento_amortecimento` do curso, a velocidade do cilindro cai até `fator_velocidade_residual × vmax`. Numa máquina gasta o fator é maior, e o batente é atingido mais rápido.
+- **Amortecimento de fim de curso:** nos últimos `comprimento_amortecimento` do curso, mesmo com a força no alívio, a velocidade do cilindro não passa de `fator_velocidade_residual × vmax` no batente. Numa máquina gasta o fator é maior, e o batente é atingido mais rápido. Em direção ao batente, o amortecedor vira amortecimento do tendão, integrado de forma implícita pelo MuJoCo:
+  - no modelo servo é `c = F_alívio/v_perm`;
+  - no de pressões é o orifício da cavidade do cabeçote, `F = A·(A·v/C)²`.
+
+  Com a máquina nova, o cilindro chega ao batente a ~0,06 m/s, abaixo de `velocidade_alerta`.
 - **Assistente anticolisão** (`ControleTaxa(..., assistencia=True)`): reduz só os comandos que aproximam o implemento de uma interferência. Prevê a distância de parada `v·t_resposta + v²/2a`, com `a = desaceleracao_frenagem`, e escala o comando entre `distancia_alerta` e `distancia_minima`. É um recurso do treinador, inspirado nos limitadores de altura e de alcance do mercado. A EC200D de série não o tem.
 
 Os limiares são **hipóteses** (`"tipo": "hipotese"`) com faixa, à espera de dados do fabricante ou de medição.

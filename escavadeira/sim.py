@@ -58,17 +58,20 @@ def _numerico(m, nome, padrao):
 
 
 def carregar(rampa_deg=0.0, direcao="lateral", mu=0.7, carga=0.0, angulos_deg=None,
-             xml=XML_ESCAVADEIRA, ficha=None):
+             xml=XML_ESCAVADEIRA, ficha=None, hidraulica="servo"):
     """Compila o modelo e devolve (model, data) com a máquina apoiada no terreno.
 
     ficha: id ou objeto Ficha (modelos/fichas/); se dada, o modelo é gerado dela
     em vez de usar o arquivo xml.
+    hidraulica (só com ficha): "servo" (cilindros como servos de posição, a
+    linearização) ou "pressao" (pressões como estado, escavadeira/hidraulica.py).
+    Use criar_controle() para ter o controle certo para cada caso.
     angulos_deg: dict opcional {"giro":..., "lanca":..., "braco":..., "cacamba":...}
     (ângulos de junta em graus, relativos à pose de referência do modelo)."""
     qr = quat_rampa(rampa_deg, direcao)
     if ficha is not None:
         from .mjcf import gerar_mjcf
-        texto = gerar_mjcf(ficha)
+        texto = gerar_mjcf(ficha, hidraulica=hidraulica)
     else:
         texto = pathlib.Path(xml).read_text()
     # geometria estática do mundo: a inclinação precisa estar no XML antes de compilar
@@ -114,9 +117,22 @@ def fechar_cadeia(m, d, iteracoes=20):
 
 
 def travar_comandos(m, d):
-    """Joysticks em neutro: referências = estado atual (cilindros travados)."""
+    """Joysticks em neutro: referências = estado atual (cilindros travados).
+    No modelo de pressões, os comandos são as forças que seguram a pose."""
+    if _numerico(m, "hidraulica_pressao", 0) == 1:
+        from .hidraulica import forcas_estaticas
+        d.ctrl[:] = np.clip(forcas_estaticas(m, d), m.actuator_ctrlrange[:, 0], m.actuator_ctrlrange[:, 1])
+        return
     d.ctrl[0] = d.qpos[m.jnt_qposadr[m.joint("giro").id]]
     d.ctrl[1:] = [d.ten_length[m.tendon(t).id] for t in CILINDROS]
+
+
+def criar_controle(m, d, ficha=None, **kw):
+    """Controle adequado ao modelo: ControleHidraulico (pressões) ou ControleTaxa (servo)."""
+    if _numerico(m, "hidraulica_pressao", 0) == 1:
+        from .hidraulica import ControleHidraulico
+        return ControleHidraulico(m, d, ficha, **kw)
+    return ControleTaxa(m, d, ficha=ficha, **kw)
 
 
 class ControleTaxa:
@@ -155,7 +171,8 @@ class ControleTaxa:
         kp = m.actuator_gainprm[:, 0]
         self.folga_ref = np.where(m.actuator_forcelimited.astype(bool) & (kp > 0) & (ficha is not None),
                                   np.abs(m.actuator_forcerange).max(axis=1)/np.maximum(kp, 1e-9), np.inf)
-        # constante de tempo do servo de posição: τ = kv/kp (biasprm = [0, −kp, −kv])
+        self.damping_base = m.tendon_damping.copy()      # o amortecedor de fim de curso soma a isto
+        # τ = kv/kp: a referência também se adianta τ·v por causa do amortecimento do servo
         self.tau_servo = np.where(kp > 0, -m.actuator_biasprm[:, 2]/np.maximum(kp, 1e-9), 0.0)
         for i in range(m.nu):
             if m.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_TENDON:
@@ -174,28 +191,45 @@ class ControleTaxa:
             j = self.assistente.filtrar(j)
         taxa = j*self.VMAX
         pos = self.posicoes()
-        ref = np.clip(self.d.ctrl + taxa*dt, pos - self.folga_ref, pos + self.folga_ref)
+        folga = self.folga_ref + self.tau_servo*np.abs(self.velocidades())
+        ref = np.clip(self.d.ctrl + taxa*dt, pos - folga, pos + folga)
         if self.amortecimento is not None:
-            # Amortecimento de fim de curso: nos últimos Lc do curso o óleo de
-            # retorno passa por um orifício e a velocidade do cilindro cai para
-            # v_perm = vmax·(r + (1−r)·resto/Lc). No servo kp/kv a velocidade de
-            # regime é v = (kp/kv)·(ref − pos), então limitar ref − pos a
-            # v_perm·kv/kp limita a velocidade REAL (e não só a da referência,
-            # que se adianta à posição pelo atraso de seguimento).
-            Lc, r = self.amortecimento
-            for i, t in enumerate(self.tendao):
-                if t < 0 or taxa[i] == 0 or self.tau_servo[i] <= 0:
-                    continue
-                s = np.sign(taxa[i])
-                resto = self.lim[i, 1] - pos[i] if s > 0 else pos[i] - self.lim[i, 0]
-                v_perm = self.VMAX[i]*(r + (1 - r)*np.clip(resto/Lc, 0.0, 1.0))
-                passo = v_perm*self.tau_servo[i]
-                ref[i] = min(ref[i], pos[i] + passo) if s > 0 else max(ref[i], pos[i] - passo)
+            self._amortecer(pos)
         # A referência pode passar do batente até folga_ref: com a alavanca
         # mantida no fim de curso o pistão encosta no batente e a pressão sobe
         # até o alívio (como na máquina). Sem ficha, para no batente.
         alem = np.where(np.isfinite(self.folga_ref), self.folga_ref, 0.0)
         self.d.ctrl[:] = np.clip(ref, self.lim[:, 0] - alem, self.lim[:, 1] + alem)
+
+    def _amortecer(self, pos):
+        """Amortecimento de fim de curso: nos últimos Lc do curso a saída de óleo
+        passa por um orifício (a lança do amortecedor entra no furo). Aqui ele vira
+        um amortecimento viscoso do tendão, c = F_alívio/v_perm, com
+        v_perm = vmax·(r + (1−r)·resto/Lc): mesmo com a força máxima a velocidade não
+        passa de v_perm. Só vale indo PARA o batente (na saída uma retenção libera o
+        óleo). O MuJoCo integra o amortecimento do tendão de forma implícita, então
+        ele é estável mesmo muito alto."""
+        Lc, r = self.amortecimento
+        m, d = self.m, self.d
+        for i, t in enumerate(self.tendao):
+            if t < 0:
+                continue
+            v = d.ten_velocity[t]
+            c = self.damping_base[t]
+            if v != 0:
+                resto = self.lim[i, 1] - pos[i] if v > 0 else pos[i] - self.lim[i, 0]
+                if resto < Lc:
+                    v_perm = self.VMAX[i]*(r + (1 - r)*max(resto, 0.0)/Lc)
+                    F = m.actuator_forcerange[i, 1] if v > 0 else -m.actuator_forcerange[i, 0]
+                    c += F/v_perm
+            m.tendon_damping[t] = c
+
+    def velocidades(self):
+        m, d = self.m, self.d
+        out = np.empty(m.nu)
+        for i in range(m.nu):
+            out[i] = d.ten_velocity[self.tendao[i]] if self.tendao[i] >= 0 else d.qvel[m.jnt_dofadr[m.actuator_trnid[i, 0]]]
+        return out
 
     def posicoes(self):
         """Posição atual de cada atuador (ângulo da junta ou comprimento do tendão)."""

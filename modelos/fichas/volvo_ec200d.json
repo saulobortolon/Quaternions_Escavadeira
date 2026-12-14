@@ -38,6 +38,12 @@
       "ref": "Yamamoto et al., A Position Controller for Hydraulic Excavators With Deadtime and Regenerative Pipelines, IEEE T-ASE 22, 2025",
       "nota": "tempo morto de 0,1 a 0,6 s medido numa escavadeira de 13 t"
     },
+    "jaiswal2024": {
+      "tipo": "artigo",
+      "ref": "Jaiswal, Jiang, Xiang, Nikitina, Khadim, Mikkola, Gamification of control valves in real-time multibody simulation of an excavator, Multibody System Dynamics 65:357–375, 2024 (CC-BY 4.0)",
+      "url": "https://doi.org/10.1007/s11044-024-10041-1",
+      "nota": "método dos volumes concentrados (eqs. 12–17), módulo efetivo com mangueiras (eq. 13) e curvas de vazão das válvulas (Fig. 3, eq. 18); Hitachi ZX240G, 22,4 t"
+    },
     "sepehri1996": {
       "tipo": "artigo",
       "ref": "Sepehri, Sassani, Lawrence & Ghasempoor, ASME J. Dyn. Sys. Meas. Control 118(3), 463-467, 1996"
@@ -197,6 +203,8 @@
     "fluido": {
       "modulo_volumetrico": {"valor": 1.0e9, "faixa": [3.0e8, 1.6e9], "fonte": "hydrasim",
         "nota": "o hydrasim usa 1e8 por conveniência numérica e documenta que isso deixa a frequência hidráulica 3,7 vezes baixa; aqui fica o valor físico"},
+      "modulo_mangueiras": {"valor": 5.0e8, "faixa": [2.0e8, 1.0e9], "fonte": "estimativa",
+        "nota": "módulo efetivo das mangueiras, que formam o volume morto; entra na eq. 13 de jaiswal2024: 1/β_ef = 1/β_óleo + (V_morto/V)/β_mangueira"},
       "densidade": {"valor": 850, "fonte": "hydrasim"}
     },
     "bombas": {
@@ -228,6 +236,16 @@
         "torque_freio_antirricochete": {"valor": 6.5e4, "faixa": [5.0e4, 8.0e4], "fonte": "hydrasim"}
       }
     },
+    "valvulas": {
+      "fonte_padrao": "estimativa",
+      "nota": "só no modelo de pressões (escavadeira/hidraulica.py): carretel de centro fechado, entrada compensada (load sensing com divisão de vazão) e saída por orifício",
+      "margem_load_sensing": {"valor": 2.0e6, "faixa": [1.5e6, 3.0e6], "nota": "Δp da bomba acima da maior pressão de carga"},
+      "queda_pressao_saida": {"valor": 5.0e6, "faixa": [2.0e6, 8.0e6], "nota": "Δp no orifício de saída com o carretel todo aberto e a vazão nominal da função; define a velocidade de descida com carga (lança, braço)"},
+      "razao_velocidade_recolhimento": {"valor": 1.3, "faixa": [1.0, 1.6], "nota": "velocidade de recolhimento ÷ de avanço com o carretel todo aberto (a área de entrada do carretel para o lado da haste é menor); tempos típicos de 20 t: abrir a caçamba ~1,3–1,5 vez mais rápido que fechar"},
+      "pressao_transicao_orificio": {"valor": 2.0e5, "faixa": [5.0e4, 5.0e5], "nota": "abaixo deste Δp o orifício vira laminar (regularização numérica da raiz quadrada)"},
+      "tempo_antirricochete": {"valor": 1.0, "faixa": [0.5, 2.0], "nota": "s em que a válvula antirricochete do giro liga as duas câmaras depois que a alavanca volta ao neutro"},
+      "condutancia_antirricochete": {"valor": 1.0e-11, "faixa": [3.0e-12, 3.0e-11], "nota": "m³/(s·Pa) entre as câmaras do motor de giro durante a frenagem; dá amortecimento da ordem do crítico"}
+    },
     "vazamento_interno": {"valor": 1.0e-13, "faixa": [1.4e-16, 1.0e-12], "fonte": "hydrasim",
       "nota": "m³/(s·Pa) entre câmaras; 0,18 L/min a 30 MPa (cilindro em serviço); ISO 10100 dá 1,4e-16 para cilindro novo"},
     "atrito_cilindros": {
@@ -251,6 +269,14 @@
       "nota": "linha piloto hidráulica (3,9 MPa) até o carretel"},
     "constante_tempo_carretel": {"valor": 0.012, "faixa": [0.008, 0.025], "fonte": "hydrasim"},
     "zona_morta": {"valor": 0.05, "faixa": [0.03, 0.08], "fonte": "hydrasim", "nota": "fração do curso do joystick"},
+    "caracteristica_vazao": {
+      "fonte_padrao": "jaiswal2024",
+      "nota": "vazão relativa × abertura do carretel, depois da zona morta. forma: linear, abertura_rapida (1−(1−u)^k) ou igual_porcentagem ((R^u−1)/(R−1)); mistura (0..1) leva da reta à forma escolhida, como o controle deslizante do artigo; ou 'pontos' [[u, q], ...]",
+      "forma": "linear",
+      "mistura": {"valor": 1.0, "faixa": [0.0, 1.0]},
+      "expoente_abertura_rapida": {"valor": 4.5, "faixa": [1.5, 6.0], "nota": "ajustado à Fig. 9 do artigo (84% da vazão a 1/3 da abertura)"},
+      "razao_igual_porcentagem": {"valor": 20.0, "faixa": [5.0, 50.0]}
+    },
     "histerese": {"valor": 0.04, "faixa": [0.02, 0.08], "fonte": "hydrasim", "nota": "meia largura do laço (operador play), fração do curso"},
     "por_funcao": {
       "giro": {"zona_morta": {"valor": 0.04, "fonte": "hydrasim"}, "histerese": {"valor": 0.03, "fonte": "hydrasim"}}
@@ -291,9 +317,9 @@
     },
     "fim_de_curso": {
       "comprimento_amortecimento": {"valor": 0.04, "faixa": [0.02, 0.06], "nota": "o prospecto confirma o amortecimento, não o comprimento"},
-      "fator_velocidade_residual": {"valor": 0.20, "faixa": [0.1, 0.4], "nota": "fração da velocidade que sobra no fim do amortecimento"},
-      "velocidade_alerta": {"valor": 0.05, "faixa": [0.03, 0.10]},
-      "velocidade_dano": {"valor": 0.15, "faixa": [0.10, 0.25], "nota": "chegada ao batente acima disso danifica vedações, pinos e o próprio amortecedor"}
+      "fator_velocidade_residual": {"valor": 0.20, "faixa": [0.1, 0.4], "nota": "fração da velocidade máxima que o amortecedor deixa passar no batente, mesmo com a força no alívio"},
+      "velocidade_alerta": {"valor": 0.10, "faixa": [0.07, 0.15], "nota": "acima da chegada com o amortecedor sadio (0,2 × 0,3 m/s ≈ 0,06 m/s)"},
+      "velocidade_dano": {"valor": 0.20, "faixa": [0.15, 0.30], "nota": "chegada ao batente acima disso danifica vedações, pinos e o próprio amortecedor"}
     },
     "alivio": {
       "tempo_alerta": {"valor": 1.0, "faixa": [0.5, 2.0]},

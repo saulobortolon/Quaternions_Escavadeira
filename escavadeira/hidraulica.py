@@ -1,0 +1,307 @@
+"""
+Hidráulica com as pressões das câmaras como variáveis de estado (método dos
+volumes concentrados), seguindo Jaiswal et al., "Gamification of control valves in
+real-time multibody simulation of an excavator", Multibody Syst. Dyn. 65 (2024):
+
+    ṗ = β_ef/V · (−dV/dt + ΣQ)                                    (eq. 12)
+    1/β_ef = 1/β_óleo + Σ (V_k/V)/β_k     (óleo + mangueiras)       (eq. 13)
+    Q = C·u·sgn(Δp)·√|Δp|                 (orifício da válvula)     (eq. 14)
+    F = p_a·A_a − p_b·A_b − F_atrito                                (eq. 17)
+
+O carretel (eq. 15) e a curva de vazão (Fig. 3) estão em escavadeira/comando.py.
+
+É a alternativa ao servo de posição de sim.ControleTaxa. O servo é a
+LINEARIZAÇÃO deste modelo: k = β·(A_a²/V_a + A_b²/V_b) é a derivada da força em
+relação ao curso com as câmaras fechadas. Aqui aparecem fenômenos que o servo não
+tem:
+- a velocidade cai com a carga quando a potência das bombas não basta;
+- as funções disputam a vazão das bombas (divisão de vazão do load sensing);
+- o alívio limita a pressão, não a força;
+- a câmara de entrada pode cavitar numa carga que puxa (lança descendo);
+- o amortecimento de fim de curso é um orifício na cavidade do cabeçote,
+  cuja força cresce com o quadrado da velocidade;
+- o giro freia pela pressão na câmara de saída, com a válvula antirricochete.
+
+Arquitetura (simplificada) da EC200D:
+- carretel de centro fechado, com a entrada compensada: a vazão pedida é
+  abertura × vazão nominal, independente da carga (load sensing);
+- divisão de vazão: se a soma pedida passa do que as bombas dão (vazão máxima ou
+  potência do motor), todas as funções recebem a mesma fração (tipo LUDV);
+- a saída para o tanque é um orifício com a mesma abertura do carretel;
+- alívio por câmara (pressão máxima) e anticavitação (pressão mínima zero).
+"""
+import numpy as np
+import mujoco
+
+from .comando import FUNCOES, CadeiaComando
+
+
+def modulo_efetivo(ficha, V_morto, V):
+    """β efetivo da câmara (eq. 13 de Jaiswal et al.): óleo em série com as
+    mangueiras, que ocupam o volume morto. Sem 'modulo_mangueiras', só o óleo."""
+    beta = ficha["hidraulica.fluido.modulo_volumetrico"]
+    c = "hidraulica.fluido.modulo_mangueiras"
+    if not ficha.existe(c):
+        return beta
+    return 1.0/(1.0/beta + (V_morto/V)/ficha[c])
+
+
+def _orificio(C, dp, dp_t):
+    """Vazão Q = C·sgn(Δp)·√|Δp| e a derivada dQ/dΔp; laminar abaixo de dp_t."""
+    a = abs(dp)
+    if a >= dp_t:
+        r = np.sqrt(a)
+        return C*np.sign(dp)*r, C/(2*r)
+    k = C/np.sqrt(dp_t)
+    return k*dp, k
+
+
+def forcas_estaticas(m, d):
+    """Forças dos atuadores que seguram o implemento parado na pose atual
+    (gravidade), com o quadrilátero fechado: Jᵀ·F + Gᵀ·λ = viés, por mínimos quadrados."""
+    from .mjcf import _denso_efc
+    m.opt.jacobian = mujoco.mjtJacobian.mjJAC_DENSE
+    mujoco.mj_forward(m, d)
+    sel = np.arange(6, m.nv)                          # sem o chassi
+    J = np.zeros((m.nu, m.nv))
+    TJ = np.zeros((m.ntendon, m.nv))
+    if m.ntendon:
+        mujoco.mju_sparse2dense(TJ, d.ten_J, m.ten_J_rownnz, m.ten_J_rowadr, m.ten_J_colind)
+    for i in range(m.nu):
+        if m.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT:
+            J[i, m.jnt_dofadr[m.actuator_trnid[i, 0]]] = 1.0
+        else:
+            J[i] = TJ[m.actuator_trnid[i, 0]]
+    eq = d.efc_type == mujoco.mjtConstraint.mjCNSTR_EQUALITY
+    G = _denso_efc(m, d)[eq] if d.nefc else np.zeros((0, m.nv))
+    A = np.vstack([J, G])[:, sel].T
+    x = np.linalg.lstsq(A, d.qfrc_bias[sel], rcond=None)[0]
+    return x[:m.nu]
+
+
+class ControleHidraulico:
+    """Joystick (−1..1 por eixo: giro, lança, braço, caçamba) -> carretéis ->
+    vazões -> pressões -> forças dos atuadores. Mesma interface de
+    sim.ControleTaxa: aplicar(joystick, dt) a cada passo, antes de mj_step.
+
+    Precisa de um modelo gerado com hidraulica="pressao" (atuadores de força).
+    Estado: p[i] = [p_a, p_b] de cada função (Pa); a = lado do pistão (ou porta A
+    do motor de giro), b = lado da haste."""
+
+    def __init__(self, m, d, ficha, latencia_extra=0.0, assistencia=False):
+        from .ficha import carregar_ficha
+        from .geometria import Geometria2D
+        f = self.f = carregar_ficha(ficha)
+        self.m, self.d = m, d
+        self.dt = m.opt.timestep
+        self.cadeia = CadeiaComando(f, self.dt, latencia_extra=latencia_extra)
+        self.assistente = None
+        if assistencia:
+            from .protecao import Assistente
+            self.assistente = Assistente(m, d, f)
+        g = Geometria2D(f)
+        h, v = "hidraulica", "hidraulica.valvulas"
+        self.beta = f[f"{h}.fluido.modulo_volumetrico"]
+        cm = f"{h}.fluido.modulo_mangueiras"
+        self.beta_m = f[cm] if f.existe(cm) else np.inf
+        Qb = f[f"{h}.bombas.vazao_max"]
+        self.Q_bombas = f[f"{h}.bombas.quantidade"]*Qb
+        self.P_motor = f[f"{h}.bombas.potencia_motor"]*f[f"{h}.bombas.rendimento_global"]
+        self.p_alivio_principal = f[f"{h}.bombas.pressao_alivio"]
+        self.margem = f[f"{v}.margem_load_sensing"]
+        dp_saida = f[f"{v}.queda_pressao_saida"]
+        k_rec = f[f"{v}.razao_velocidade_recolhimento"]
+        self.dp_t = f[f"{v}.pressao_transicao_orificio"]
+        self.t_ar = f[f"{v}.tempo_antirricochete"]
+        self.G_ar = f[f"{v}.condutancia_antirricochete"]
+        self.C_vaz = f[f"{h}.vazamento_interno"]
+        fc = "protecao.fim_de_curso"
+        self.Lc = f[f"{fc}.comprimento_amortecimento"] if f.existe(fc) else 0.0
+        r = f[f"{fc}.fator_velocidade_residual"] if f.existe(fc) else 1.0
+
+        n = m.nu
+        self.Aa, self.Ab = np.zeros(n), np.zeros(n)
+        self.V0, self.Qmax, self.p_alivio = np.zeros(n), np.zeros(n), np.zeros(n)
+        self.xmin, self.xmax = np.full(n, -np.inf), np.full(n, np.inf)
+        self.tendao, self.dof, self.qadr = np.full(n, -1), np.full(n, -1), np.full(n, -1)
+        self.Ca, self.Cb = np.zeros(n), np.zeros(n)          # orifícios de saída (carretel todo aberto)
+        self.Qa_max, self.Qb_max = np.zeros(n), np.zeros(n)  # vazão de entrada pedida, por lado
+        self.Ca_fim, self.Cb_fim = np.full(n, np.inf), np.full(n, np.inf)   # amortecedores
+        for i, fn in enumerate(FUNCOES):
+            assert m.actuator(i).name == fn, "ordem dos atuadores: giro, lanca, braco, cacamba"
+            ff = f"{h}.funcoes.{fn}"
+            self.p_alivio[i] = f[f"{ff}.pressao_alivio"]
+            if fn == "giro":
+                D = f[f"{ff}.deslocamento_equivalente"]
+                self.Aa[i] = self.Ab[i] = D
+                self.V0[i] = f[f"{ff}.volume_morto"]
+                self.Qmax[i] = f[f"{ff}.bombas"]*Qb
+                j = m.actuator_trnid[i, 0]
+                self.dof[i], self.qadr[i] = m.jnt_dofadr[j], m.jnt_qposadr[j]
+            else:
+                c = g.cilindros[f[f"{ff}.cilindro"]]
+                self.Aa[i], self.Ab[i] = c["n"]*c["A_cab"], c["n"]*c["A_haste"]
+                self.V0[i] = c["n"]*f[f"{ff}.volume_morto"]
+                self.Qmax[i] = f[f"{ff}.bombas"]*Qb
+                t = m.actuator_trnid[i, 0]
+                self.tendao[i] = t
+                self.xmin[i], self.xmax[i] = m.tendon_range[t]
+            # vazões e orifícios com o carretel todo aberto:
+            #   avanço: entra Qmax no lado a (v_nom = Qmax/A_a), sai A_b·v_nom pelo lado b
+            #   recolhimento: v_rec = k_rec·v_nom; entra A_b·v_rec no lado b, sai A_a·v_rec
+            #   cada orifício de saída dá a vazão nominal com Δp = queda_pressao_saida
+            v_nom = self.Qmax[i]/self.Aa[i]
+            v_rec = v_nom*(k_rec if fn != "giro" else 1.0)
+            self.Qa_max[i], self.Qb_max[i] = self.Qmax[i], self.Ab[i]*v_rec
+            self.Cb[i] = self.Ab[i]*v_nom/np.sqrt(dp_saida)
+            self.Ca[i] = self.Aa[i]*v_rec/np.sqrt(dp_saida)
+            if fn != "giro" and self.Lc > 0:
+                # amortecedor: no batente, com a entrada no alívio, a velocidade cai a r·v_nom
+                pb_fim = self.p_alivio[i]*self.Aa[i]/self.Ab[i]
+                self.Cb_fim[i] = r*v_nom*self.Ab[i]/np.sqrt(pb_fim)
+                pa_fim = self.p_alivio[i]*self.Ab[i]/self.Aa[i]
+                self.Ca_fim[i] = r*v_nom*self.Aa[i]/np.sqrt(pa_fim)
+        # pressões iniciais: seguram a pose atual (forças em d.ctrl, ver sim.travar_comandos)
+        self.p = np.zeros((n, 2))
+        p0 = 2.0e6                                         # pressão de base nas duas câmaras
+        for i in range(n):
+            F = d.ctrl[i]
+            if F >= 0:
+                self.p[i] = [(F + p0*self.Ab[i])/self.Aa[i], p0]
+            else:
+                self.p[i] = [p0, (p0*self.Aa[i] - F)/self.Ab[i]]
+            self.p[i] = np.clip(self.p[i], 0, self.p_alivio[i])
+        self.t_neutro = np.full(n, np.inf)                 # tempo desde que o carretel fechou
+        self.damping_base = m.tendon_damping.copy()
+        self.no_alivio = np.zeros(n, bool)
+        self.cavitando = np.zeros(n, bool)
+        self.p_bomba = 0.0
+        self.Q_bomba = 0.0
+        self.VMAX = self.Qmax/self.Aa                      # para o Assistente e os gráficos
+        self._aplicar_forcas()
+
+    # ---------- estado mecânico ----------
+    def posicoes(self):
+        out = np.empty(self.m.nu)
+        for i in range(self.m.nu):
+            out[i] = self.d.ten_length[self.tendao[i]] if self.tendao[i] >= 0 else self.d.qpos[self.qadr[i]]
+        return out
+
+    def velocidades(self):
+        out = np.empty(self.m.nu)
+        for i in range(self.m.nu):
+            out[i] = self.d.ten_velocity[self.tendao[i]] if self.tendao[i] >= 0 else self.d.qvel[self.dof[i]]
+        return out
+
+    def volumes(self, x):
+        Va, Vb = self.V0.copy(), self.V0.copy()
+        cil = self.tendao >= 0
+        Va[cil] += self.Aa[cil]*np.clip(x[cil] - self.xmin[cil], 0, None)
+        Vb[cil] += self.Ab[cil]*np.clip(self.xmax[cil] - x[cil], 0, None)
+        return Va, Vb
+
+    def forcas(self):
+        """F = p_a·A_a − p_b·A_b (eq. 17; o atrito fica no tendão do MuJoCo)."""
+        return self.p[:, 0]*self.Aa - self.p[:, 1]*self.Ab
+
+    def _aplicar_forcas(self):
+        F = self.forcas()
+        lo, hi = self.m.actuator_ctrlrange[:, 0], self.m.actuator_ctrlrange[:, 1]
+        self.d.ctrl[:] = np.clip(F, lo, hi)
+
+    # ---------- um passo ----------
+    def aplicar(self, joystick, dt=None):
+        dt = dt or self.dt
+        u = self.cadeia.passo(np.clip(np.asarray(joystick, float), -1, 1))
+        if self.assistente is not None:
+            u = self.assistente.filtrar(u)
+        x, xd = self.posicoes(), self.velocidades()
+        Va, Vb = self.volumes(x)
+        n = self.m.nu
+        # bomba: load sensing -> pressão = maior carga + margem; vazão limitada pela potência
+        ativos = np.abs(u) > 1e-6
+        p_carga = [self.p[i, 0] if u[i] > 0 else self.p[i, 1] for i in range(n) if ativos[i]]
+        self.p_bomba = min(max(p_carga, default=0.0) + self.margem, self.p_alivio_principal + self.margem)
+        Q_disp = min(self.Q_bombas, self.P_motor/max(self.p_bomba, 1e6))
+        Q_ped = np.abs(u)*np.where(u >= 0, self.Qa_max, self.Qb_max)
+        fracao = min(1.0, Q_disp/Q_ped.sum()) if Q_ped.sum() > 0 else 1.0
+        Q_ent = Q_ped*fracao
+        self.Q_bomba = Q_ent.sum()
+        for i in range(n):
+            a = abs(u[i])
+            if a > 1e-6:
+                self.t_neutro[i] = np.inf
+            elif not np.isfinite(self.t_neutro[i]):
+                self.t_neutro[i] = 0.0
+            else:
+                self.t_neutro[i] += dt
+            pa, pb = self.p[i]
+            # vazamento interno entre as câmaras
+            q_vaz = self.C_vaz*(pa - pb)
+            # antirricochete do giro: liga as câmaras por um tempo depois do neutro
+            if self.tendao[i] < 0 and self.t_neutro[i] < self.t_ar:
+                q_vaz += self.G_ar*(pa - pb)
+            Qa = -q_vaz - self.Aa[i]*xd[i]                  # entradas líquidas (sem a válvula)
+            Qb = +q_vaz + self.Ab[i]*xd[i]
+            # h = β_ef·dt/V de cada câmara (eq. 13: óleo + mangueiras no volume morto)
+            ha = dt/Va[i]/(1/self.beta + (self.V0[i]/Va[i])/self.beta_m)
+            hb = dt/Vb[i]/(1/self.beta + (self.V0[i]/Vb[i])/self.beta_m)
+            pmax = self.p_alivio[i]
+            if a > 1e-6:
+                # entrada: vazão compensada; saída: orifício. Os dois implícitos na
+                # pressão da própria câmara (estável com orifícios muito "duros").
+                if u[i] > 0:
+                    q, dq = _orificio(a*self.Cb[i], pb, self.dp_t)
+                    pb_n = pb + hb*(Qb - q)/(1 + hb*dq)
+                    qe, dqe = self._entrada(Q_ent[i], pa, pmax)
+                    pa_n = pa + ha*(Qa + qe)/(1 + ha*dqe)
+                else:
+                    q, dq = _orificio(a*self.Ca[i], pa, self.dp_t)
+                    pa_n = pa + ha*(Qa - q)/(1 + ha*dq)
+                    qe, dqe = self._entrada(Q_ent[i], pb, pmax)
+                    pb_n = pb + hb*(Qb + qe)/(1 + hb*dqe)
+            else:
+                pa_n, pb_n = pa + ha*Qa, pb + hb*Qb               # câmaras fechadas
+            self.no_alivio[i] = max(pa_n, pb_n) >= pmax
+            self.cavitando[i] = min(pa_n, pb_n) <= 0.0
+            self.p[i] = np.clip([pa_n, pb_n], 0.0, pmax)
+        self._amortecer(x, xd)
+        self._aplicar_forcas()
+
+    def _entrada(self, Q, p, pmax):
+        """Vazão de entrada com o compensador: igual à pedida enquanto sobra
+        pressão; perto do alívio cai como um orifício, Q·√((pmax − p)/margem).
+        Devolve a vazão e −dQ/dp (≥ 0)."""
+        if Q <= 0:
+            return 0.0, 0.0
+        s = (pmax - p)/self.margem
+        if s >= 1:
+            return Q, 0.0
+        s = max(s, 1e-4)
+        return Q*np.sqrt(s), Q/(2*self.margem*np.sqrt(s))
+
+    def _amortecer(self, x, xd):
+        """Amortecimento de fim de curso. Nos últimos Lc do curso a lança do
+        amortecedor entra no furo do cabeçote e o óleo de saída fica preso numa
+        cavidade pequena (rígida, sem as mangueiras), que escoa por um orifício
+        C_am que vai fechando: C_am = C_fim/(1 − resto/Lc). A força no pistão é
+        F = A_saída·Δp = A·(A·v/C_am)², quadrática na velocidade. Ela entra como
+        amortecimento secante do tendão, c = F/|v| = A³·|v|/C_am², que o MuJoCo
+        integra de forma implícita (estável). Indo para fora do batente uma
+        retenção libera o óleo: sem amortecimento."""
+        m = self.m
+        for i in range(m.nu):
+            t = self.tendao[i]
+            if t < 0:
+                continue
+            c = self.damping_base[t]
+            v = xd[i]
+            if v != 0 and self.Lc > 0:
+                if v > 0:
+                    resto, A, Cf = self.xmax[i] - x[i], self.Ab[i], self.Cb_fim[i]
+                else:
+                    resto, A, Cf = x[i] - self.xmin[i], self.Aa[i], self.Ca_fim[i]
+                if resto < self.Lc:
+                    C_am = Cf/max(1 - max(resto, 0.0)/self.Lc, 1e-6)
+                    c += A**3*abs(v)/C_am**2
+            m.tendon_damping[t] = c
