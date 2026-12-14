@@ -1,0 +1,82 @@
+# Realismo do simulador: avaliação das referências e plano revisado
+
+## 1. Avaliação do levantamento sobre folgas, histerese e datasets
+
+Cada referência foi conferida por busca na web em dez/2026, lendo os resumos; os textos completos não foram lidos.
+
+| Referência citada | Existe? | O que o levantamento diz × o que a fonte diz |
+|---|---|---|
+| Sepehri, Sassani, Lawrence & Ghasempoor, *ASME JDSMC* 118(3), 1996 | ✅ (pp. 463–467, não 469) | **Conclusão invertida.** O resumo afirma que o modelo convencional de folga foi **ineficiente e desnecessário**, tanto no custo computacional quanto no resultado final. Os efeitos observados (atraso no início do giro e *overshoot* no controle de velocidade) são atribuídos ao **atrito *stick-slip***. Além disso, **atrito seco e vazamento** pesam tanto quanto a folga nas pressões das linhas. |
+| Tafazoli, Lawrence & Salcudean, *IEEE T-RA*, 1999 (+ ICRA 1996) | ✅ (referência clássica da UBC) | Coerente: identificação de atrito nos cilindros de uma miniescavadeira. |
+| Egli & Hutter, *RA-L* 7(2), 2022 | ✅ | Coerente; a máquina é uma Menzi Muck M545 de 12 t, com hidráulica de dois estágios. |
+| Werner et al., *High Precision Hydraulic Excavator Control for Heavy-Duty Grading*, RSS 2026 | ✅ | O artigo trata de máquinas *Load Sensing* e *Negative Flow Control*. Não confirmei a parte do "modelo de 2ª ordem com tempo morto". |
+| Yamamoto et al., *A Position Controller for Hydraulic Excavators With Deadtime and Regenerative Pipelines*, *IEEE TASE* 22, 2025 | ✅ (o levantamento dá o ano como "2024/2026") | **Tempo morto de 0,1–0,6 s confirmado**, medido numa escavadeira de 13 t. |
+| Gruetter et al., arXiv:2509.17683 (2025) | ✅ | Escavação de rochas por aprendizado por reforço, numa máquina de 12 t. Não confirmei a "zona morta dependente da direção". |
+| arXiv:2609.29750 (2026) | ✅ | A carga média é de **6,5 kg por ciclo**: é uma plataforma de pequena escala, pouco útil para parâmetros de uma máquina de 20 t. |
+| Chen et al., *Lubricants* 12(4), 113, 2024 | ✅ (título ligeiramente diferente) | Os esforços nos pinos vêm de protótipo virtual, conferido com extensômetros; o desgaste é estimado pela lei de Archard por elementos finitos. |
+| *Performance Improvement of a Two-Stage Proportional Valve*, *ASME JDSMC* 143(7) 071005 | ❌ **não encontrado** | Os números de histerese (5,3% → 2,6%) **não têm fonte verificável**. O mais próximo é Bu & Yao, *Performance Improvement of Proportional Directional Control Valves*, IMECE 2000, um anais de congresso e não um periódico. |
+| FlywheelAI `excavator-dataset` (Hugging Face) | ✅ | É de uma **Volvo EC380 (38 t)**, não da classe de 20 t. Tem **só joysticks a 25 Hz e vídeo**: nenhum ângulo de junta, pressão ou força. As convenções de sinal diferem entre páginas, e é preciso conferir no README oficial. |
+| UCI *Condition Monitoring of Hydraulic Systems* (Helwig et al., 2015) | ✅ (conhecido; DOI não reconferido) | É uma **bancada de testes**, não uma escavadeira. Serve para análise de sinais, não para transferir parâmetros. |
+
+### Críticas principais
+1. **A tabela de "valores reais de manutenção" não tem nenhuma fonte por linha.** O formato tabular dá uma autoridade que os números não têm. Os valores são plausíveis em ordem de grandeza, mas devem ser tratados como **hipóteses** até serem confrontados com manuais de manutenção (OEM), normas ou medições.
+2. **Ênfase errada na folga.** O próprio estudo experimental mais citado (Sepehri 1996) aponta atrito *stick-slip* e vazamento como dominantes, e o modelo detalhado de folga como dispensável. A folga importa para **precisão, impactos e fadiga**, não para a dinâmica de resposta.
+3. **Mistura de arquiteturas.** A "saturação magnética da bobina" só existe em válvulas **eletro-hidráulicas**. Muitas máquinas de 20 t usam joystick de **pilotagem hidráulica**. A arquitetura (pilotagem hidráulica ou eletro-hidráulica; *Load Sensing*, *Negative Flow Control* ou controle positivo) precisa ser escolhida explicitamente.
+4. **Lankarani-Nikravesh no treinador é inviável em tempo real.** O contato pino-bucha é muito rígido e exige passos de cerca de 10⁻⁵ s, enquanto o treinador usa 2·10⁻³ s. O modelo de contato serve como **referência offline** para calibrar um modelo reduzido.
+5. **Lacunas importantes que o levantamento não cobre:**
+   - **limite de potência da bomba e divisão de vazão** entre funções simultâneas, como subir a lança enquanto gira (é o que o operador mais sente);
+   - **vazamento interno**;
+   - **ISO 10567 (capacidade de elevação)**, que dá validação direta do tombamento;
+   - **ISO 6015 (forças de escavação)**;
+   - **fichas técnicas públicas** da classe de 20 t.
+
+### Correção de uma estimativa minha anterior
+Eu havia estimado **43 mm** na ponta para "0,3° de folga na coroa de giro". Esse ângulo é exagerado. A folga entre pinhão e coroa é **linear**, medida no primitivo. Com raio primitivo da coroa de ≈ 0,5 m:
+
+| Folga pinhão–coroa | Folga angular | Deslocamento na ponta (8 m de alcance) |
+|---|---|---|
+| 0,3 mm | 0,034° | **≈ 5 mm** |
+| 0,8 mm | 0,09° | ≈ 13 mm |
+
+A folga do redutor, refletida pelo pinhão, é da mesma ordem. Já a **folga de basculamento do rolamento de giro** (2 mm num diâmetro de ≈ 1,2 m, ou ≈ 0,1°) dá **≈ 14 mm na vertical** na ponta.
+
+---
+
+## 2. Princípios do plano revisado
+
+1. **Ancorar em dados públicos verificáveis antes de tudo:**
+   - **fichas técnicas** de uma máquina de referência da classe de 20 t: massa operacional, dimensões, forças de escavação pela ISO 6015, velocidade e torque de giro, vazão da bomba e pressão de alívio;
+   - **tabelas de capacidade de elevação pela ISO 10567**, em que a carga nominal é o menor entre 75% da carga de tombamento e 87% da capacidade hidráulica.
+
+   As tabelas de elevação são a **validação mais forte** do modelo de tombamento e estão publicadas nos catálogos.
+2. **Hierarquia de fidelidade:**
+   - modelo **de tempo real** para o treinador (MuJoCo, Δt = 2 ms, não linearidades em forma reduzida);
+   - modelos **de referência offline** para calibrá-lo (contato pino-bucha de Lankarani-Nikravesh, dinâmica das pressões com Δt pequeno).
+
+   Isso é em si um conteúdo de engenharia: como e por que reduzir modelos.
+3. **Prioridades da hidráulica, na ordem de impacto na experiência do operador:**
+   1. tempo morto e atraso da válvula;
+   2. limite de potência e divisão de vazão;
+   3. zona morta;
+   4. compressibilidade;
+   5. atrito *stick-slip* e vazamento;
+   6. folgas.
+4. **Parâmetros como faixas, não números únicos.** Cada parâmetro incerto entra como intervalo, com **origem documentada**: norma, ficha técnica, artigo ou hipótese. Os cenários "máquina nova" e "máquina gasta" e a aleatorização sorteiam dentro dessas faixas.
+5. **Dados reais com escopo honesto:**
+   - FlywheelAI → estatísticas de comando de operadores e *replay*, reescalados para a máquina de 20 t;
+   - UCI → exercício de análise de sinais;
+   - nenhum dos dois valida a dinâmica.
+
+## 3. Plano revisado (4 notebooks)
+
+| # | Notebook | Conteúdo | Validação / dado real |
+|---|---|---|---|
+| 1 | Quaternions e dinâmica de rotação | ✅ pronto | Identidades de Graf; RNEA × MuJoCo |
+| 2 | **Modelo multicorpo e parametrização realista** | <ul><li>Newton-Euler em quaternions × MuJoCo</li><li>geometria e massas ajustadas à ficha técnica da máquina de referência</li><li>forças de escavação pela ISO 6015</li><li>**estabilidade estática e tabela de elevação pela ISO 10567**</li><li>exercício: corrigir o código do Gemini</li></ul> | Tabela de elevação do catálogo; alcance e forças da ficha técnica |
+| 3 | **Hidráulica e não linearidades** | <ul><li>arquitetura escolhida (pilotagem hidráulica + *Load Sensing* ou *Negative Flow Control*)</li><li>bomba com limite de potência e divisão de vazão</li><li>válvula com zona morta, histerese e tempo morto de 0,1–0,6 s</li><li>pressões nas câmaras (β, mangueiras), vazamento</li><li>atrito de Stribeck nos cilindros e no giro</li><li>regeneração do braço</li><li>folgas em modelo reduzido, calibrado por um estudo offline de Lankarani-Nikravesh numa junta</li><li>estudo de caso do giro inspirado em Sepehri (1996)</li></ul> | Tempos de ciclo e velocidade de giro da ficha técnica; tempo morto de Yamamoto (2025); exercício com o dataset UCI |
+| 4 | **Treinador virtual** | <ul><li>contato com o solo e escavação</li><li>tombamento e escorregamento dinâmicos</li><li>métricas:<ul><li>margem de estabilidade;</li><li>uso do atrito;</li><li>picos de pressão e esforço nos pinos;</li><li>contagem de ciclos de fadiga (*rainflow*);</li><li>*jerk*;</li><li>impactos nas folgas;</li></ul></li><li>cenários máquina nova × gasta e teleoperação com latência (Lee 2019)</li><li>*replay* de operador real (FlywheelAI)</li><li>pontuação</li></ul> | Estatísticas de comando do dataset FlywheelAI |
+
+## 4. O que ainda depende de decisão ou de dados
+- **Máquina de referência:** escolher um modelo de 20 t com ficha técnica e tabela de elevação públicas.
+- **Arquitetura hidráulica:** *Load Sensing* ou *Negative Flow Control*, pilotagem hidráulica ou eletro-hidráulica. Deve ser coerente com a máquina escolhida.
+- **Folgas e tempos de válvula reais:** manuais de manutenção ou medições de uma máquina disponível, se houver. Sem eles, os valores ficam documentados como hipóteses e entram como faixas.

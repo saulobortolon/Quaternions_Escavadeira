@@ -19,9 +19,11 @@ Cada notebook existe em duas versões com o **mesmo conteúdo**:
 | # | Tema | Colab | Local | Situação |
 |---|---|---|---|---|
 | 1 | Quaternions e dinâmica de rotação (Graf, 2007) | [![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/saulobortolon/Quaternions_Escavadeira/blob/main/colab/01_quaternions.ipynb) | [`local/01_quaternions.ipynb`](local/01_quaternions.ipynb) | ✅ |
-| 2 | Modelo multicorpo: Newton-Euler recursivo em quaternions × MuJoCo | — | — | 🚧 |
-| 3 | Hidráulica, contato e segurança: tombamento, escorregamento, tensões | — | — | 🚧 |
-| 4 | Treinador virtual: joystick ISO, controle por taxa, latência, métricas | — | — | 🚧 |
+| 2 | Modelo multicorpo e parametrização realista: Newton-Euler em quaternions × MuJoCo, ficha técnica, ISO 6015, estabilidade estática e tabela de elevação (ISO 10567) | — | — | 🚧 |
+| 3 | Hidráulica e não linearidades: bomba e divisão de vazão, zona morta, histerese, tempo morto, compressibilidade, vazamento, atrito, folgas | — | — | 🚧 |
+| 4 | Treinador virtual: contato e escavação, tombamento e escorregamento, esforços e fadiga, suavidade, máquina nova × gasta, *replay* de operador real | — | — | 🚧 |
+
+Plano detalhado e avaliação das fontes: [`referencias/plano_realismo.md`](referencias/plano_realismo.md).
 
 ### Turmas mistas
 Os notebooks foram pensados para grupos que misturam alunos que já viram a teoria com alunos que ainda não viram:
