@@ -18,6 +18,7 @@ nb.md(r"""
 | 4 | Objetos discretos | Como pegar, levantar e soltar toras e pedras? |
 | 5 | Escavação em argila e areia | Como cortar o solo, encher a caçamba e carregar o caminhão? |
 | 6 | Treinador virtual | Como avaliar a operação de um aluno-operador? |
+| 7 | Dual-quaternions: descarga em movimento | Como coordenar três referenciais que se movem ao mesmo tempo? |
 
 **Referência principal deste notebook:** B. Graf, *Quaternions and Dynamics*, EPFL, 2007 (arXiv:0811.2889).
 As equações são citadas com a numeração do artigo, por exemplo **(G-8)** para a equação (8) de Graf.

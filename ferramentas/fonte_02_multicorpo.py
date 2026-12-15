@@ -18,6 +18,7 @@ nb.md(r"""
 | 4 | Objetos discretos | Como pegar, levantar e soltar toras e pedras? |
 | 5 | Escavação em argila e areia | Como cortar o solo, encher a caçamba e carregar o caminhão? |
 | 6 | Treinador virtual | Como avaliar a operação de um aluno-operador? |
+| 7 | Dual-quaternions: descarga em movimento | Como coordenar três referenciais que se movem ao mesmo tempo? |
 
 **Neste notebook:**
 1. o **Newton-Euler recursivo em quaternions**, conferido contra o MuJoCo até a precisão de máquina;

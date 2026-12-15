@@ -37,3 +37,32 @@ for _ in range(20):
     pior_M = max(pior_M, np.abs(M - mod.massa(th)).max()/np.abs(M).max())
 print(f"RNEA × MuJoCo (20 estados): erro relativo máx. bias {pior_b:.1e}, M {pior_M:.1e}")
 assert pior_b < 1e-6 and pior_M < 1e-6
+
+# --- dual-quaternions (Notebook 7)
+from escavadeira import dualquat as DQ, descarga as DC
+from escavadeira import sim as _sim
+pior = 0.0
+for _ in range(100):
+    q1, q2 = Q.normalize(rng.normal(size=4)), Q.normalize(rng.normal(size=4))
+    t1, t2 = rng.normal(size=3)*3, rng.normal(size=3)*3
+    X1, X2 = DQ.de_pose(q1, t1), DQ.de_pose(q2, t2)
+    qz, tz = DQ.pose(DQ.mul(X1, X2))
+    pior = max(pior, Q.angle_between(qz, Q.mul(q1, q2)), np.abs(tz - (t1 + Q.rotate(q1, t2))).max())
+    D = X1 if X1[0] >= 0 else -X1
+    pior = max(pior, np.abs(DQ.exp(DQ.log(D)) - D).max(), *np.abs(DQ.restricoes(DQ.sclerp(X1, X2, 0.37))))
+    T = DQ.translacao(rng.normal(size=3))                       # ScLERP não depende do ponto escolhido
+    pior = max(pior, np.abs(DQ.sclerp(DQ.mul(X1, T), DQ.mul(X2, T), 0.6) - DQ.mul(DQ.sclerp(X1, X2, 0.6), T)).max())
+X = DQ.exp(0.5*12*np.array([0, 0, -0.05, 0.4, 0, 0]))          # esteiras: arco de raio v/|ω| = 8 m
+th, dd, n, p = DQ.parafuso(X)
+pior = max(pior, abs(th - 0.6), abs(dd), np.abs(n - [0, 0, -1]).max(), np.abs(p - [0, -8, 0]).max(),
+           np.abs(DQ.pose(X)[1] - [8*np.sin(0.6), -8*(1 - np.cos(0.6)), 0]).max())
+m7, d7 = _sim.carregar(ficha="volvo_ec200d", angulos_deg={"giro": -60, "lanca": 20, "braco": 30, "cacamba": 50},
+                       cacamba_no_solo=False)
+d7.qpos[0:3] = [3.0, -1.0, 0.5]; d7.qpos[3:7] = Q.from_axis_angle([0, 0, 1], -0.4)
+_sim.fechar_cadeia(m7, d7); mujoco.mj_forward(m7, d7)
+for corpo in ("chassi", "giro", "lanca", "braco", "cacamba", "balancim", "biela"):
+    qc, tc = DQ.pose(DC.pose_corpo(m7, d7.qpos, corpo))
+    i = m7.body(corpo).id
+    pior = max(pior, np.abs(tc - d7.xpos[i]).max(), Q.angle_between(qc, d7.xquat[i]))
+print(f"dual-quaternions: composição, exp/log, ScLERP, parafuso e cadeia da EC200D × MuJoCo: erro máx. {pior:.1e}")
+assert pior < 1e-9

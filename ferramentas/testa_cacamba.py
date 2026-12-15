@@ -30,12 +30,7 @@ def verifica(nome, ok, detalhe):
 
 def centro_volume(ger):
     """Centroide do perfil da caçamba, no referencial do corpo 'cacamba'."""
-    pts, _, _ = ger.perfil_cacamba()
-    x, z = pts[:, 0], pts[:, 2]
-    cr = x*np.roll(z, -1) - np.roll(x, -1)*z
-    A = cr.sum()/2
-    c = np.array([((x + np.roll(x, -1))*cr).sum()/(6*A), 0.0, ((z + np.roll(z, -1))*cr).sum()/(6*A)])
-    return c - mjcf._xyz(ger.g.pinos[ger.g.corpos["cacamba"]["pivo"]])
+    return ger.centro_volume_cacamba()
 
 
 def correr(m, d, c, T, joystick):

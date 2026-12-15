@@ -38,7 +38,7 @@ class Notebook:
 def setup_colab(extra_pip=""):
     return f'''# ⚙️ Preparação do ambiente (Colab) — execute uma vez
 import os, subprocess, sys
-!pip -q install mujoco mediapy {extra_pip}
+!pip -q install mujoco mediapy{(" " + extra_pip) if extra_pip else ""}
 if not os.path.isdir("/content/Quaternions_Escavadeira"):
     !git clone -q {{{{REPO_URL}}}}.git /content/Quaternions_Escavadeira
 sys.path.insert(0, "/content/Quaternions_Escavadeira")

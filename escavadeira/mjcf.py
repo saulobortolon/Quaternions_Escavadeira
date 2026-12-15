@@ -165,6 +165,15 @@ class GeradorMJCF:
         b = np.linalg.norm(pts[-1] - pts[0])
         return A*W, A*W + W*b**2/4 - b**3/12
 
+    def centro_volume_cacamba(self):
+        """Centroide do perfil da caçamba (centro do conteúdo), no referencial do corpo 'cacamba'."""
+        pts, _, _ = self.perfil_cacamba()
+        x, z = pts[:, 0], pts[:, 2]
+        cr = x*np.roll(z, -1) - np.roll(x, -1)*z
+        A = cr.sum()/2
+        c = np.array([((x + np.roll(x, -1))*cr).sum()/(6*A), 0.0, ((z + np.roll(z, -1))*cr).sum()/(6*A)])
+        return c - _xyz(self.g.pinos[self.g.corpos["cacamba"]["pivo"]])
+
     def casca_cacamba(self, origem):
         """(malhas, geoms) da casca: fundo e costas em placas, laterais em malha
         convexa (o perfil fechado pela boca é convexo), lâmina e dentes.

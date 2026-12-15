@@ -24,6 +24,7 @@ Cada notebook existe em duas versões com o **mesmo conteúdo**:
 | 4 | Objetos discretos: toras, pedras e blocos de meio-fio na caçamba (pegar, levantar, girar, soltar, empilhar) | — | — | 🚧 |
 | 5 | Escavação em argila e areia: corte do solo, enchimento, bota-fora ao lado da vala e carregamento de caminhão | — | — | 🚧 |
 | 6 | Treinador virtual: tarefas em níveis, tombamento e escorregamento, esforços e fadiga, suavidade, máquina nova × gasta, *replay* de operador real | — | — | 🚧 |
+| 7 | Dual-quaternions e ScLERP: a máquina anda em curva e gira enquanto descarrega pedras num vagão em movimento (composição de poses em três referenciais, movimento de parafuso das esteiras, cinemática inversa com 4 juntas para 6 GDL). ⚠️ Exercício de cinemática: não se opera assim na máquina real | [![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/saulobortolon/Quaternions_Escavadeira/blob/main/colab/07_descarga_dq.ipynb) | [`local/07_descarga_dq.ipynb`](local/07_descarga_dq.ipynb) | 📝 1ª versão |
 
 Plano detalhado e avaliação das fontes: [`referencias/plano_realismo.md`](referencias/plano_realismo.md).
 
@@ -53,6 +54,7 @@ colab/          notebooks para o Google Colab        (gerados)
 local/          notebooks para Jupyter local         (gerados)
 escavadeira/    biblioteca comum
   quaternion.py   álgebra, matrizes E e G, cinemática e dinâmica de Graf
+  dualquat.py     dual-quaternions: pose, composição, exp/log, parafuso (Chasles), ScLERP, erro de pose
   rnea.py         Newton-Euler recursivo da escavadeira, todo em quaternions
   sim.py          utilitários MuJoCo: rampa, atrito, carga, renderização, controle por taxa
   ficha.py        leitura, herança, procedência e sorteio das fichas de máquina
@@ -63,6 +65,7 @@ escavadeira/    biblioteca comum
   protecao.py     autodano: interferências, fim de curso, alívio, esforço lateral; assistente anticolisão
   hidraulica.py   modelo de pressões (volumes concentrados): bombas LS, orifícios, alívio, divisão de vazão
   painel.py       painel da cabine: manômetros da bomba e do piloto, pressões das câmaras, carga do motor, avisos
+  descarga.py     cenário do Notebook 7: cinemática em dual-quaternions, esteiras, vagão, pedras, servos por junta
 modelos/
   fichas/         fichas de máquina em JSON (formato em fichas/FORMATO.md)
   esquema/        esquema JSON das fichas

@@ -67,7 +67,7 @@ A folga do redutor, refletida pelo pinhão, é da mesma ordem. Já a **folga de 
    - UCI → exercício de análise de sinais;
    - nenhum dos dois valida a dinâmica.
 
-## 3. Plano revisado (6 notebooks)
+## 3. Plano revisado (6 notebooks + 1 extensão)
 
 | # | Notebook | Conteúdo | Validação / dado real |
 |---|---|---|---|
@@ -77,6 +77,8 @@ A folga do redutor, refletida pelo pinhão, é da mesma ordem. Já a **folga de 
 | 4 | **Objetos discretos** | <ul><li>toras de madeira (cilindros), pedras (paralelepípedos, cubos) e blocos de meio-fio grandes em relação à caçamba</li><li>corpos rígidos com massa e atrito da ficha do material; contato com a casca da caçamba, o solo e entre si</li><li>pegar, levantar, girar e soltar sem deixar cair; empilhar</li><li>carga fora do centro: tombamento e esforço lateral</li><li>variante com garra (*grapple*) para toras</li></ul> | Massas específicas e atritos de tabela; tempos de ciclo medidos pelos alunos |
 | 5 | **Escavação em argila e areia, bota-fora e caminhão** | <ul><li>solo híbrido: *heightfield* editável (o MuJoCo segue as mudanças de `hfield_data` na colisão) + material dentro da caçamba como massa concentrada (ou poucas partículas)</li><li>força de corte pela equação fundamental de movimentação de terra (Reece; McKyes)</li><li>empolamento, fator de enchimento da caçamba, ângulo de repouso do monte</li><li>adesão da argila (material que gruda e não sai ao despejar)</li><li>estabilidade da parede da vala (Rankine/Culmann) e borda que cede sob a esteira</li><li>bota-fora ao lado da vala e carregamento de caminhão (volume, derramamento, distribuição)</li></ul> | Parâmetros de solo de tabela (coesão, atrito interno, densidade); produtividade nominal de catálogo |
 | 6 | **Treinador virtual** | <ul><li>tarefas dos Notebooks 4 e 5 como níveis</li><li>tombamento e escorregamento dinâmicos</li><li>métricas:<ul><li>margem de estabilidade;</li><li>uso do atrito;</li><li>picos de pressão e esforço nos pinos;</li><li>contagem de ciclos de fadiga (*rainflow*);</li><li>*jerk*;</li><li>impactos nas folgas;</li></ul></li><li>cenários máquina nova × gasta e teleoperação com latência (Lee 2019)</li><li>*replay* de operador real (FlywheelAI)</li><li>pontuação</li></ul> | Estatísticas de comando do dataset FlywheelAI |
+
+| 7 | **Dual-quaternions e ScLERP** (📝 1ª versão: `local/07_descarga_dq.ipynb`) | <ul><li>números duais, pose como dual-quaternion, composição</li><li>cadeia da EC200D em dual-quaternions × MuJoCo</li><li>movimento de parafuso (Chasles): exponencial da velocidade das esteiras, eixo no centro da curva</li><li>ScLERP × interpolação separada (dependência do ponto escolhido)</li><li>cenário: máquina em curva e girando no sentido horário descarrega pedras num vagão em movimento; plano no referencial do vagão × no da máquina; cinemática inversa ponderada (4 juntas, 6 GDL)</li><li>⚠️ exercício de cinemática: andar operando o implemento é erro de procedimento (o Notebook 6 penaliza)</li></ul> | Cadeia em dual-quaternions × MuJoCo (precisão de máquina); modelo de esteira simplificado (mola rígida com patinagem por aderência), sem divisão de vazão com a translação |
 
 **Pré-requisito comum dos Notebooks 4 e 5: a casca da caçamba** (✅ feita; ver §4, "Casca da caçamba").
 
