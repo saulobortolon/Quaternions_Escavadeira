@@ -238,13 +238,23 @@
     "funcoes": {
       "lanca":   {"cilindro": "lanca", "bombas": 2, "pressao_alivio": 32.4e6,
                   "volume_morto": {"valor": 2.0e-3, "faixa": [1.0e-3, 4.0e-3], "fonte": "estimativa", "nota": "mangueiras + válvula, por câmara"},
-                  "amortecimento_relativo": {"valor": 0.25, "faixa": [0.1, 0.4], "fonte": "estimativa"}},
+                  "amortecimento_relativo": {"valor": 0.25, "faixa": [0.1, 0.4], "fonte": "estimativa"},
+                  "regeneracao": {
+                    "fonte_padrao": "estimativa",
+                    "nota": "descendo a lança (cilindros recolhendo), o óleo que sai da câmara do pistão passa por uma retenção para a da haste em vez de ir todo ao tanque; o prospecto confirma a regeneração da lança, não os valores. Só no modelo de pressões",
+                    "sentido": "recolhimento",
+                    "pressao_ativacao": {"valor": 5.0e6, "faixa": [3.0e6, 8.0e6], "nota": "pressão na câmara do pistão (a que segura a lança) abaixo da qual a regeneração fecha: a carga não está puxando (lança empurrando o chão, levantando a máquina) e a força toda é necessária; abre ao longo de 20% acima de 0,8× este valor"},
+                    "fracao_bomba": {"valor": 0.3, "faixa": [0.2, 1.0], "nota": "fração da vazão da bomba que o carretel dá com a regeneração ativa: a lança desce com o próprio óleo e sobra vazão para o giro e o braço"},
+                    "abertura_retorno": {"valor": 0.4, "faixa": [0.2, 0.6], "nota": "fração do orifício de retorno ao tanque que fica aberta com a regeneração ativa; também limita a velocidade de descida (acima de ~0,5 a lança com 3 t volta a cavitar)"},
+                    "razao_orificio": {"valor": 0.25, "faixa": [0.1, 1.0], "nota": "orifício da passagem pistão → haste ÷ orifício de retorno nominal (carretel todo aberto); maior, a haste pressuriza e a lança desce mais rápido"}
+                  }},
       "braco":   {"cilindro": "braco", "bombas": 2, "pressao_alivio": 32.4e6,
                   "volume_morto": {"valor": 3.0e-3, "faixa": [1.5e-3, 5.0e-3], "fonte": "estimativa"},
                   "amortecimento_relativo": {"valor": 0.25, "faixa": [0.1, 0.4], "fonte": "estimativa"},
                   "regeneracao": {
                     "fonte_padrao": "estimativa",
                     "nota": "recolhendo o braço (cilindro avançando), o óleo que sai da câmara da haste passa por uma retenção para a do pistão em vez de ir todo ao tanque; o prospecto confirma a regeneração do braço, não os valores. Só no modelo de pressões",
+                    "sentido": "avanco",
                     "pressao_corte": {"valor": 12.0e6, "faixa": [8.0e6, 18.0e6], "nota": "pressão na câmara do pistão acima da qual a válvula de regeneração fecha (cavando, a força toda é necessária); fecha ao longo de 20% abaixo dela"},
                     "abertura_retorno": {"valor": 0.15, "faixa": [0.08, 0.4], "nota": "fração do orifício de retorno ao tanque que fica aberta com a regeneração ativa; a restrição sobe a pressão da haste e empurra o óleo para o pistão"},
                     "razao_orificio": {"valor": 1.0, "faixa": [0.5, 2.0], "nota": "orifício da passagem haste → pistão ÷ orifício de retorno nominal (carretel todo aberto)"}

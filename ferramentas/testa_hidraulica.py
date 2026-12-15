@@ -6,7 +6,7 @@
 
 Verifica velocidades em vazio, carga parada, limite de potência, divisão de vazão
 e o efeito da característica de vazão das válvulas (Fig. 11 do artigo),
-o antirricochete do giro, a regeneração do braço e as massas efetivas.
+o antirricochete do giro, a regeneração do braço e da lança e as massas efetivas.
 Roda no CI:  python ferramentas/testa_hidraulica.py
 """
 import os
@@ -95,8 +95,13 @@ def main():
             # recolhendo o braço (cilindro avançando), a regeneração soma a vazão da haste
             if fn == "braco" and s > 0 and f.existe("hidraulica.funcoes.braco.regeneracao"):
                 acima = 0.6
+            # descendo a lança com regeneração, a bomba dá só uma fração da vazão
+            # (o óleo do pistão completa a haste): a lança vazia desce mais devagar
+            abaixo = tol
+            if fn == "lanca" and s < 0 and f.existe("hidraulica.funcoes.lanca.regeneracao"):
+                abaixo = 0.3
             r = abs(vp)/nominal_p
-            ok = abs(abs(vs)/vmax_servo[k] - 1) < tol and 1 - tol < r < 1 + acima and np.sign(vp) == s
+            ok = abs(abs(vs)/vmax_servo[k] - 1) < tol and 1 - abaixo < r < 1 + acima and np.sign(vp) == s
             falhas += verifica(f"velocidade {fn} {'+' if s > 0 else '−'}", ok,
                                f"servo {vs:+.3f} (vmax {vmax_servo[k]:.3f}); pressões {vp:+.3f} (nominal {nominal_p:.3f})")
 
@@ -199,7 +204,37 @@ def main():
                        f"cavitação {res[True][0]:.2f} s com, {res[False][0]:.2f} s sem; braço recolhe "
                        f"{res[True][1]:.0f}° × {res[False][1]:.0f}° em 1,5 s; vazão regenerada máx {res[True][2]*6e4:.0f} L/min")
 
-    # 10. massa efetiva com os outros atuadores travados (mola de óleo, Notebook 3 §4)
+    # 10. regeneração da lança: descendo com 3 t, sem cavitar, com menos vazão da bomba;
+    #     empurrando o chão (a carga não puxa) a regeneração corta e a força é a mesma
+    R = "hidraulica.funcoes.lanca.regeneracao"
+    sem = (f.alterar(f"{R}.razao_orificio", 0.0).alterar(f"{R}.fracao_bomba", 1.0)
+            .alterar(f"{R}.abertura_retorno", 1.0))
+    res = {}
+    for rot, fx in (("com", f), ("sem", sem)):
+        m, d, c = preparar("pressao", ficha=fx, carga=3000)
+        cav, V, Qb = 0, [], []
+        for n in range(int(1.4/m.opt.timestep)):
+            c.aplicar([0, -1, 0, 0], m.opt.timestep)
+            mujoco.mj_step(m, d)
+            cav += c.cavitando[1]
+            if n*m.opt.timestep > 0.6:
+                V.append(velocidade(m, d, 1)); Qb.append(c.Q_bomba)
+        m, d = sim.carregar(ficha=fx, hidraulica="pressao")            # caçamba no chão
+        c = sim.criar_controle(m, d, ficha=fx)
+        q0 = d.qpos[3:7].copy()
+        for _ in range(1750):
+            c.aplicar([0, -1, 0, 0] if _ >= 250 else [0, 0, 0, 0], m.opt.timestep)
+            mujoco.mj_step(m, d)
+        incl = np.rad2deg(2*np.arccos(min(1.0, abs(float(np.dot(q0, d.qpos[3:7]))))))
+        res[rot] = (cav*m.opt.timestep, -np.mean(V), np.mean(Qb), incl)
+    ok = (res["com"][0] < 0.05 and res["sem"][0] > 0.3 and res["com"][1] < res["sem"][1]
+          and res["com"][2] < 0.5*res["sem"][2] and abs(res["com"][3] - res["sem"][3]) < 1.0 and res["com"][3] > 10)
+    falhas += verifica("regeneração da lança", ok,
+                       f"3 t descendo: cavitação {res['com'][0]:.2f} s com, {res['sem'][0]:.2f} s sem; "
+                       f"{res['com'][1]:.2f} × {res['sem'][1]:.2f} m/s; bomba {res['com'][2]*6e4:.0f} × {res['sem'][2]*6e4:.0f} L/min; "
+                       f"empurrando o chão levanta a máquina {res['com'][3]:.1f}° × {res['sem'][3]:.1f}°")
+
+    # 11. massa efetiva com os outros atuadores travados (mola de óleo, Notebook 3 §4)
     from escavadeira.mjcf import GeradorMJCF
     m, d, c = preparar("pressao", carga=3000)
     ger = GeradorMJCF(f)

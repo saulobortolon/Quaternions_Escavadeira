@@ -114,7 +114,7 @@ nb.md(r"""
 * **Limite de potência.** O motor diesel tem 115 kW. A bomba reduz a vazão quando $p\cdot Q$ chega ao que o motor dá.
 * **Alívio e anticavitação.** Uma válvula abre se a pressão passa do limite; outra deixa entrar óleo do tanque se a pressão cai a zero.
 
-A máquina real tem mais: **prioridades** entre funções, **confluxo** das bombas, **regeneração** do braço, válvulas de retenção da lança. Por enquanto o modelo tem a regeneração do braço (seção 6); os outros recursos estão nos exercícios e na seção 11.
+A máquina real tem mais: **prioridades** entre funções, **confluxo** das bombas, **regeneração** do braço, válvulas de retenção da lança. Por enquanto o modelo tem a regeneração da lança e do braço (seção 6); os outros recursos estão nos exercícios e na seção 11.
 
 > 🔰 **Nivelamento: pressão, vazão e potência.**
 > * Pressão $p$ [Pa = N/m²]: 1 MPa = 10 bar ≈ 10 kgf/cm². A força num pistão de área $A$ é $F = pA$.
@@ -413,11 +413,16 @@ nb.md(r"""
 ## 6. Carga que puxa, cavitação, vazamento
 
 **Descer a lança com carga.** Descendo, o peso **ajuda** o movimento: a velocidade não é mais definida pela vazão da bomba na entrada, mas pelo **orifício de saída**, $Q = C\,u\sqrt{p_a}$, por onde o peso expulsa o óleo da câmara do pistão. Se o óleo sai mais rápido do que a bomba enche o outro lado, a pressão da câmara de entrada cai a zero: **cavitação** (o óleo libera ar e vapor; na máquina, ruído e erosão). A válvula anticavitação deixa entrar óleo do tanque.
+
+A EC200D tem uma válvula de regeneração da lança justamente para isso. Primeiro vamos vê-la desligada, para entender o problema que ela resolve.
 """)
 nb.code(r"""
+R = "hidraulica.funcoes.lanca.regeneracao"
+SEM_REG_LANCA = (f.alterar(f"{R}.razao_orificio", 0.0).alterar(f"{R}.fracao_bomba", 1.0)
+                  .alterar(f"{R}.abertura_retorno", 1.0))          # a válvula de regeneração desligada
 fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 3.8))
 for carga in (0, 3000):
-    m, d, c = preparar(carga=carga)
+    m, d, c = preparar(ficha=SEM_REG_LANCA, carga=carga)
     H = rodar(m, d, c, lambda t: [0, -1, 0, 0], 1.5)
     cav = (H["pb"][:, 1] <= 0).sum()*DT
     print(f"{carga/1e3:.0f} t: velocidade mínima {H['v'][:, 1].min():+.3f} m/s "
@@ -426,16 +431,46 @@ for carga in (0, 3000):
     a2.plot(H["t"], H["pa"][:, 1]/1e6, label=f"$p_a$, {carga/1e3:.0f} t")
     a2.plot(H["t"], H["pb"][:, 1]/1e6, "--", label=f"$p_b$, {carga/1e3:.0f} t")
 a1.axhline(-c.Qb_max[1]/c.Ab[1], color="k", ls=":", label="nominal")
-a1.set(xlabel="t (s)", ylabel="m/s", title="velocidade da lança descendo (joystick todo)"); a1.legend(fontsize=8)
+a1.set(xlabel="t (s)", ylabel="m/s", title="lança descendo, sem regeneração"); a1.legend(fontsize=8)
 a2.set(xlabel="t (s)", ylabel="MPa", title="pressões"); a2.legend(fontsize=8)
 plt.tight_layout(); plt.show()
 """)
 nb.md(r"""
-Com 3 t, a lança desce bem acima da velocidade nominal e o lado da haste fica sem pressão: está cavitando. A máquina real evita isso com a **regeneração** (o óleo que sai da câmara do pistão volta para a da haste) e com uma válvula de **contrabalanço/retenção da lança**, que estrangula a saída.
+Com 3 t, a lança desce bem acima da velocidade nominal e o lado da haste fica sem pressão: está cavitando. A máquina real evita isso com a **regeneração** e com uma válvula de **retenção da lança**, que estrangula a saída.
+
+### Regeneração da lança
+
+🚜 Descendo, a câmara do pistão está cheia de óleo sob pressão (é ela que segura a lança) e a da haste precisa de óleo. A **regeneração da lança** liga as duas: uma retenção deixa o óleo do pistão passar para a haste, o retorno ao tanque é estrangulado, e o carretel pede à bomba só uma fração da vazão (`fracao_bomba` = 30%). A lança desce quase só com o próprio óleo, e a vazão que sobra vai para o giro e o braço.
+
+A válvula é pilotada pela pressão **do pistão** (`pressao_ativacao`, 5 MPa): enquanto a carga puxa, ela regenera; quando a lança **empurra o chão** (para levantar a frente da máquina, por exemplo), a pressão do pistão cai a zero, a regeneração corta e a força toda volta.
+""")
+nb.code(r"""
+fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(13, 3.6))
+for fx, rot in ((f, "com regeneração"), (SEM_REG_LANCA, "sem regeneração")):
+    m, d, c = preparar(ficha=fx, carga=3000)
+    H = rodar(m, d, c, lambda t: [0, -1, 0, 0], 1.4)
+    j = H["t"] > 0.6
+    cav = (H["pb"][:, 1] <= 0).sum()*DT
+    print(f"{rot:16s}: velocidade {H['v'][j, 1].mean():+.3f} m/s; haste a 0 MPa durante {cav:.2f} s; "
+          f"vazão da bomba {H['Q_bomba'][j].mean()*6e4:3.0f} L/min; regenerada {H['q_reg'][j, 1].mean()*6e4:3.0f} L/min")
+    l, = a1.plot(H["t"], H["v"][:, 1], label=rot)
+    a2.plot(H["t"], H["pa"][:, 1]/1e6, color=l.get_color(), label=f"$p_a$, {rot}")
+    a2.plot(H["t"], H["pb"][:, 1]/1e6, "--", color=l.get_color(), label=f"$p_b$, {rot}")
+    a3.plot(H["t"], H["Q_bomba"]*6e4, color=l.get_color(), label=f"bomba, {rot}")
+    if fx is f:
+        a3.plot(H["t"], H["q_reg"][:, 1]*6e4, ":", color=l.get_color(), label="regenerada (do pistão)")
+a1.axhline(-c.Qb_max[1]/c.Ab[1], color="k", ls=":", label="nominal")
+a1.set(xlabel="t (s)", ylabel="m/s", title="lança descendo com 3 t"); a1.legend(fontsize=7)
+a2.set(xlabel="t (s)", ylabel="MPa", title="pressões da lança"); a2.legend(fontsize=7)
+a3.set(xlabel="t (s)", ylabel="L/min", title="vazões"); a3.legend(fontsize=7)
+plt.tight_layout(); plt.show()
+""")
+nb.md(r"""
+Com a regeneração, a haste não cavita, a lança desce perto da velocidade nominal em vez de disparar, e a bomba manda menos de um terço da vazão. Repare no começo do movimento: enquanto a lança ainda acelera, a pressão do pistão cai abaixo do piloto e a regeneração fica desligada por uns 0,25 s, com a bomba dando a vazão toda.
 
 ### Regeneração do braço
 
-🚜 O caso mais comum de carga que puxa é **recolher o braço** a partir dele estendido: o cilindro do braço avança, e o peso do braço, da caçamba e da carga ajuda até o braço passar da vertical. Sem nada especial, a bomba não acompanha e a câmara do pistão **cavita**. A EC200D tem **regeneração do braço**:
+O outro caso comum de carga que puxa é **recolher o braço** a partir dele estendido: o cilindro do braço avança, e o peso do braço, da caçamba e da carga ajuda até o braço passar da vertical. Sem nada especial, a bomba não acompanha e a câmara do pistão **cavita**. A **regeneração do braço** é a mesma ideia no sentido oposto:
 
 ```
                          retorno ao tanque (estrangulado: r × orifício)
@@ -449,7 +484,7 @@ Com 3 t, a lança desce bem acima da velocidade nominal e o lado da haste fica s
 * uma passagem com **retenção** leva o óleo da haste para o pistão sempre que $p_b > p_a$: $q_{\text{reg}} = C_{\text{reg}}\,u\sqrt{p_b - p_a}$;
 * quando a pressão do pistão passa de `pressao_corte` (12 MPa: o braço está **cavando**), a válvula volta ao normal, porque a regeneração tira força: com $p_a \approx p_b$, a força fica $p\,(A_a - A_b)$ em vez de $p\,A_a$.
 
-As duas câmaras ficam acopladas pela passagem; o modelo resolve as duas pressões juntas, de forma implícita (`ControleHidraulico._avanco_regenerativo`).
+Nos dois casos as câmaras ficam acopladas pela passagem; o modelo resolve as duas pressões juntas, de forma implícita (`ControleHidraulico._regenerativo`).
 """)
 nb.code(r"""
 POSE_ESTENDIDO = {"lanca": 0, "braco": 70, "cacamba": 60}      # braço estendido para a frente
@@ -499,10 +534,10 @@ nb.md(r"""
 🚜 O **teste de deriva** é um ensaio de manutenção real: o fabricante especifica quantos milímetros por minuto a ponta da caçamba pode descer com carga e o motor desligado.
 
 #### Exercícios
-* 🟢 **6.1** Qual a velocidade de descida da lança vazia? Por que ela também passa da nominal?
+* 🟢 **6.1** Sem regeneração, qual a velocidade de descida da lança vazia? Por que ela também passa da nominal?
 * 🟡 **6.2** Aumente `hidraulica.valvulas.queda_pressao_saida` (orifício de saída menor). A cavitação some? O que piora?
 * 🟡 **6.3** Varie `pressao_corte` e `abertura_retorno` da regeneração do braço (faixas na ficha). Recolha o braço a partir de `{"lanca": 30, "braco": 20, "cacamba": 60}`, onde o peso **não** ajuda: quanto a regeneração custa em pressão da bomba? Qual combinação evita a cavitação no caso estendido e custa menos no outro?
-* 🔴 **6.4** Faça o mesmo para a **descida da lança**: acrescente `"regeneracao"` em `hidraulica.funcoes.lanca`, com a passagem no sentido oposto (do pistão para a haste, no **recolhimento**), adaptando `_avanco_regenerativo`. Mostre que a cavitação da lança desaparece.
+* 🔴 **6.4** A regeneração da lança libera vazão. Desça a lança e gire ao mesmo tempo (joystick `[1, -1, 0, 0]`, sem carga) com `f` e com `SEM_REG_LANCA`. Quanto o giro ganha em velocidade? Relacione com a divisão de vazão da seção 5.
 """)
 nb.code(r"""
 # Espaço para os exercícios 6.1 – 6.4
@@ -636,7 +671,7 @@ O servo move cada função na velocidade pedida, como se houvesse vazão e potê
 | velocidade × carga | não cai (até o limite de força) | cai pela potência; inverte no alívio |
 | funções simultâneas | independentes | dividem a vazão |
 | carga que puxa | velocidade nominal | orifício de saída, cavitação |
-| regeneração do braço | não tem | retenção haste → pistão, com corte por pressão |
+| regeneração (braço e lança) | não tem | retenção saída → entrada, com corte por pressão |
 | golpe ao parar, ricochete do giro | amortecido pelo `kv` ajustado | aparecem |
 | custo e robustez | baixo; estável com qualquer passo | maior; precisa de integração implícita das pressões |
 
@@ -762,13 +797,13 @@ nb.md(r"""
 | bomba | LS: $p = \max p_{\text{carga}} + \Delta p_{LS}$, $Q \le \min(Q_{\max}, P/p)$, divisão proporcional | `hidraulica.py` |
 | saída | orifício $Q = C u \sqrt{\Delta p}$ | `hidraulica.py` |
 | alívio, anticavitação | $0 \le p \le p_{\text{alívio}}$ | `hidraulica.py` |
-| regeneração do braço | retenção haste → pistão, $q = C_{\text{reg}}u\sqrt{p_b - p_a}$; retorno estrangulado; corte por $p_a$ | `hidraulica.py` |
+| regeneração | retenção saída → entrada, $q = C_{\text{reg}}u\sqrt{\Delta p}$; retorno estrangulado; braço: corte pela pressão de entrada; lança: só com a carga puxando, e menos vazão da bomba | `hidraulica.py` |
 | vazamento | $q = C_{\text{vaz}}(p_a - p_b)$ | `hidraulica.py` |
 | giro | motor $T = D\Delta p$, antirricochete depois da parada | `hidraulica.py` |
 | atrito | Coulomb + viscoso no tendão (Stribeck na ficha, ainda não no modelo) | `mjcf.py` |
 
 **Previsto para as próximas versões deste notebook** (plano em `referencias/plano_realismo.md`):
-- regeneração da lança e **prioridades/confluxo** da válvula da EC200D;
+- **prioridades/confluxo** da válvula da EC200D;
 - atrito de **Stribeck** no modelo e o stick-slip do giro;
 - **folgas** nos pinos: um estudo offline com o contato de Lankarani-Nikravesh numa junta, para calibrar um modelo reduzido que caiba no passo de 2 ms;
 - **tempos de ciclo** da ficha técnica como validação;
