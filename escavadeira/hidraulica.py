@@ -119,6 +119,7 @@ class ControleHidraulico:
         fc = "protecao.fim_de_curso"
         self.Lc = f[f"{fc}.comprimento_amortecimento"] if f.existe(fc) else 0.0
         r = f[f"{fc}.fator_velocidade_residual"] if f.existe(fc) else 1.0
+        self.pico_am = f[f"{fc}.pressao_pico_relativa"] if f.existe(f"{fc}.pressao_pico_relativa") else np.inf
 
         n = m.nu
         self.Aa, self.Ab = np.zeros(n), np.zeros(n)
@@ -288,8 +289,11 @@ class ControleHidraulico:
         C_am que vai fechando: C_am = C_fim/(1 − resto/Lc). A força no pistão é
         F = A_saída·Δp = A·(A·v/C_am)², quadrática na velocidade. Ela entra como
         amortecimento secante do tendão, c = F/|v| = A³·|v|/C_am², que o MuJoCo
-        integra de forma implícita (estável). Indo para fora do batente uma
-        retenção libera o óleo: sem amortecimento."""
+        integra de forma implícita (estável). A pressão na cavidade fica limitada a
+        pressao_pico_relativa × alívio (vedações e tubo cedem antes): sem limite, a
+        inércia da caçamba carregada dá forças de mais de 10× a do alívio, e as
+        restrições do quadrilátero cedem. Indo para fora do batente uma retenção
+        libera o óleo: sem amortecimento."""
         m = self.m
         for i in range(m.nu):
             t = self.tendao[i]
@@ -304,5 +308,5 @@ class ControleHidraulico:
                     resto, A, Cf = x[i] - self.xmin[i], self.Aa[i], self.Ca_fim[i]
                 if resto < self.Lc:
                     C_am = Cf/max(1 - max(resto, 0.0)/self.Lc, 1e-6)
-                    c += A**3*abs(v)/C_am**2
+                    c += min(A**3*abs(v)/C_am**2, A*self.pico_am*self.p_alivio[i]/abs(v))
             m.tendon_damping[t] = c

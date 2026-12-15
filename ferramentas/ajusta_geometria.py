@@ -2,6 +2,12 @@
 Reconstrói a geometria e as massas desconhecidas da EC200D a partir do prospecto
 (mínimos quadrados). É a fonte "ajuste_prospecto" da ficha volvo_ec200d.json.
 
+Hoje os pinos da ficha vêm dos desenhos do prospecto (ferramentas/mede_prospecto.py),
+e só as massas (etapa D) vêm daqui. As etapas A..C, P e E ficam como exemplo de
+ajuste sem desenho: reproduzem o prospecto com erro de ~3% e, mesmo assim, punham o
+ressalto do cilindro da lança 1,3 m fora do lugar (identificabilidade). Não rode a
+etapa P para a EC200D: ela substituiria os pinos medidos.
+
 O prospecto não traz posições de pinos, centros de massa nem a divisão de massas
 entre chassi e estrutura superior. Ele traz, porém, resultados que dependem
 deles: faixas de trabalho, forças ISO 6015, cursos dos cilindros e a tabela de

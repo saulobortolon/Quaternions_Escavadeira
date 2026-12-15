@@ -125,9 +125,9 @@ O monitor (`escavadeira/protecao.py`, classe `MonitorDanos`) registra quatro tip
 Dois parâmetros mudam a dinâmica, e não só a contagem de eventos:
 - **Amortecimento de fim de curso:** nos últimos `comprimento_amortecimento` do curso, mesmo com a força no alívio, a velocidade do cilindro não passa de `fator_velocidade_residual × vmax` no batente. Numa máquina gasta o fator é maior, e o batente é atingido mais rápido. Em direção ao batente, o amortecedor vira amortecimento do tendão, integrado de forma implícita pelo MuJoCo:
   - no modelo servo é `c = F_alívio/v_perm`;
-  - no de pressões é o orifício da cavidade do cabeçote, `F = A·(A·v/C)²`.
+  - no de pressões é o orifício da cavidade do cabeçote, `F = A·(A·v/C)²`, com a pressão na cavidade limitada a `pressao_pico_relativa × alívio`. Sem esse limite, a caçamba carregada chega ao batente com forças de mais de 10× a do alívio, e a restrição do quadrilátero cede (a caçamba salta para a outra montagem e a simulação diverge).
 
-  Com a máquina nova, o cilindro chega ao batente a ~0,06 m/s, abaixo de `velocidade_alerta`.
+  Com a máquina nova, o cilindro chega ao batente a ~0,06 m/s, abaixo de `velocidade_alerta`. A exceção é a caçamba no fim do fechamento, no modelo servo: ali a alavanca é curta (~0,1 m/rad), e a caçamba quica contra a restrição elástica do quadrilátero; o pistão chega a ~0,12 m/s.
 - **Assistente anticolisão** (`ControleTaxa(..., assistencia=True)`): reduz só os comandos que aproximam o implemento de uma interferência. Prevê a distância de parada `v·t_resposta + v²/2a`, com `a = desaceleracao_frenagem`, e escala o comando entre `distancia_alerta` e `distancia_minima`. É um recurso do treinador, inspirado nos limitadores de altura e de alcance do mercado. A EC200D de série não o tem.
 
 Os limiares são **hipóteses** (`"tipo": "hipotese"`) com faixa, à espera de dados do fabricante ou de medição.
@@ -157,5 +157,5 @@ Exemplo: [`volvo_ec200d_desgastada.json`](volvo_ec200d_desgastada.json), a mesma
    - cilindros (diâmetro e curso);
    - bombas, pressões, giro;
    - faixas de trabalho, forças e a tabela de elevação, em `validacao`.
-3. **Ajuste os pinos e as massas desconhecidas** com `ferramentas/ajusta_geometria.py`, adaptando os alvos. Se puder medir a máquina, use a medição, com `"tipo": "medicao"`.
+3. **Pinos:** se o prospecto tiver desenhos vetoriais em escala (faixas de trabalho, vista lateral), meça os furos dos pinos, como faz `ferramentas/mede_prospecto.py` para a EC200D. Assim as faixas, as forças e a tabela de elevação ficam como verificação independente. Sem desenho, ajuste os pinos com `ferramentas/ajusta_geometria.py`, adaptando os alvos, sabendo que o ajuste não é único. As massas desconhecidas saem do ajuste (etapa D). Se puder medir a máquina, use a medição, com `"tipo": "medicao"`.
 4. **Rode `python ferramentas/valida_ficha.py <id>`** até a validação ficar dentro das tolerâncias.

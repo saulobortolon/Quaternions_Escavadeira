@@ -75,7 +75,8 @@ ferramentas/
   testa_hidraulica.py velocidades, carga parada, limite de potência, divisão de vazão, curvas de vazão
   figura_curvas_vazao.py gera referencias/curvas_vazao.png
   figura_cabine.py  gera referencias/vista_cabine.png (vista do operador com o painel)
-  ajusta_geometria.py  reconstrói pinos e massas a partir do prospecto (precisa de scipy)
+  mede_prospecto.py    mede os pinos nos desenhos vetoriais do prospecto (precisa de pdfplumber, scipy e do PDF)
+  ajusta_geometria.py  ajusta pinos e massas aos resultados do prospecto (precisa de scipy); hoje só as massas vêm dele
 referencias/    estudo crítico das referências e relatórios de validação
 ```
 

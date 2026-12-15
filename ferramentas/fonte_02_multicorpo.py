@@ -121,11 +121,15 @@ nb.md(r"""
 
 O protótipo do Notebook 1 tem números "típicos da classe". Para treinar operadores, o modelo precisa ser **de uma máquina**. Escolhemos a **Volvo EC200D** (19,8 t, lança de 5,7 m, braço de 2,9 m), pelo prospecto publicado pelo fabricante.
 
-O prospecto **não** traz o que um modelo dinâmico precisa: posições dos pinos, centros de massa, inércias. Ele traz **resultados** que dependem disso: faixas de trabalho, forças de escavação, cursos dos cilindros e a tabela de capacidade de elevação. A ficha guarda os dois tipos de número, cada um com sua **fonte** e sua **faixa** plausível:
+O prospecto **não** traz uma tabela com o que um modelo dinâmico precisa: posições dos pinos, centros de massa, inércias. Traz duas coisas que ajudam:
+- **desenhos em escala**: o desenho das faixas de trabalho é vetorial, sobre uma grade de 1 m, e os furos dos pinos são círculos do PDF. Os pinos da lança e do braço foram **medidos** nele (`ferramentas/mede_prospecto.py`), com incerteza de uns 2 cm; o pé da lança e a base do cilindro da lança ficam atrás da cabine e saem da geometria de duas poses;
+- **resultados** que dependem da geometria e das massas: faixas de trabalho, forças de escavação, cursos dos cilindros e a tabela de capacidade de elevação. Com os pinos medidos, eles viram **verificação independente**.
+
+A ficha guarda cada número com sua **fonte** e sua **faixa** plausível:
 
 | Fonte | Significado |
 |---|---|
-| `catalogo` | lido do prospecto |
+| `catalogo` | lido do prospecto (texto, tabelas ou medido nos desenhos) |
 | `ajuste` | calculado para reproduzir resultados do prospecto (mínimos quadrados) |
 | `estimativa` | ordem de grandeza da classe, de engenharia |
 | `artigo`, `software` | literatura e programas abertos |
@@ -155,7 +159,13 @@ print("corpos:", [m.body(i).name for i in range(1, m.nbody)])
 print("restrições de fechamento (quadrilátero):", m.neq, "| cilindros:", [m.tendon(i).name for i in range(m.ntendon)])
 """)
 nb.md(r"""
-🚜 **Confira com o prospecto:** nessa pose de transporte o modelo dá comprimento total de 9,48 m e altura da lança de 2,93 m; o prospecto dá 9,56 m e 2,92 m. Esses números não foram ajustados: são uma verificação independente.
+🚜 **Confira com o prospecto:** na pose de transporte, o comprimento total e a altura da lança do modelo batem com os do prospecto (célula abaixo). Esses números não foram ajustados: são uma verificação independente.
+""")
+nb.code(r"""
+dims, _ = Validador(f).dimensoes_transporte()
+pub = f["validacao.dimensoes_transporte"]
+for k in ("comprimento_total", "altura_lanca"):
+    print(f"{k:18s}: modelo {dims[k]:.2f} m | prospecto {pub[k]:.2f} m")
 """)
 
 # =====================================================================
@@ -187,9 +197,12 @@ phi0 = np.arctan2(*(haste - pe)[::-1]) - np.arctan2(*(base - pe)[::-1])
 L0 = np.sqrt(a_**2 + b_**2 - 2*a_*b_*np.cos(phi0))
 print(f"lança na referência: L = {L0:.4f} m (geometria: {g.comprimento('lanca', {}):.4f} m); "
       f"ℓ = ab·sen φ / L = {a_*b_*np.sin(phi0)/L0:.4f} m")
+th, ell = g.braco_alavanca("cacamba")
+print(f"caçamba: |ℓ| de {np.abs(ell).min():.2f} a {np.abs(ell).max():.2f} m; "
+      f"nos fins de curso {abs(ell[0]):.2f} m (fechada) e {abs(ell[-1]):.2f} m (aberta)")
 """)
 nb.md(r"""
-O braço de alavanca da caçamba vai de menos de 0,1 m (caçamba aberta) a 0,55 m, com o **máximo** perto do fim do fechamento; o da lança e o do braço variam bem menos. 🚜 É por isso que a força de arrancamento depende da posição da caçamba, e o prospecto informa o **máximo** (ISO 6015, seção 5).
+O braço de alavanca da caçamba varia de uns 0,1 m (caçamba toda fechada, perto do **ponto morto** do quadrilátero) a quase 0,5 m; o da lança e o do braço variam bem menos. 🚜 É por isso que a força de arrancamento depende da posição da caçamba, e o prospecto informa o **máximo** (ISO 6015, seção 5).
 
 ### Conferência: força no cilindro da lança parada
 Com a máquina parada, $\tau$ é só o termo de gravidade de $h$. O MuJoCo resolve a cadeia fechada com multiplicadores de Lagrange; como o quadrilátero fica todo além da lança, as forças internas dele não fazem trabalho na junta da lança, e vale $F_{\text{lança}} = h_{\text{lança}}/\ell$.
@@ -219,7 +232,7 @@ nb.md(r"""
 nb.md(r"""
 ## 4. Faixas de trabalho e identificabilidade
 
-As posições dos pinos foram **ajustadas** (`ferramentas/ajusta_geometria.py`) para reproduzir as faixas de trabalho, os cursos dos cilindros e as forças do prospecto. A figura mostra todas as posições alcançáveis pelo dente, combinando os cursos dos três cilindros.
+Os pinos foram **medidos** no desenho do prospecto; só o quadrilátero da caçamba foi retocado (até 6 cm) para dar o giro de 175° e a força ISO 6015 da caçamba. A figura mostra todas as posições alcançáveis pelo dente, combinando os cursos dos três cilindros.
 """)
 nb.code(r"""
 v = Validador(f)
@@ -241,7 +254,9 @@ for grupo, nome, publicado, modelado in itens:
     print(f"{nome:48s} {publicado:10.4g} {modelado:10.4g} {(modelado - publicado)/publicado*100:+6.1f}%")
 """)
 nb.md(r"""
-Todos os erros ficam abaixo de 3%. Mas atenção: o ajuste tem **mais incógnitas do que dados**. Várias geometrias diferentes reproduzem o mesmo prospecto, e o ajuste escolhe uma delas com "palpites fracos" (*priors*). É o problema da **identificabilidade**.
+Todos os erros ficam abaixo de 3%, sem que esses números tenham entrado na geometria.
+
+Antes de medir os desenhos, a ficha tinha pinos **ajustados** por mínimos quadrados (`ferramentas/ajusta_geometria.py`) às mesmas faixas, forças e tabela de elevação, e também acertava tudo com erro de ~3%. Só que o ressalto do cilindro da lança estava **1,3 m** fora do lugar. O ajuste tinha **mais incógnitas do que dados**: várias geometrias diferentes reproduzem o mesmo prospecto, e o ajuste escolhe uma delas com "palpites fracos" (*priors*). É o problema da **identificabilidade**: acertar os resultados não prova que o modelo está certo.
 
 🟡 **Exercício 4.1.** A largura angular da faixa do braço não é determinada pelo prospecto. Use `f.alterar("geometria.pinos.cil_braco_base", [x, z])` para deslocar 5 cm o pino da base do cilindro do braço e veja quais grandezas da tabela mudam. Quais dados de medição resolveriam a ambiguidade?
 """)
@@ -388,6 +403,7 @@ nb.md(r"""
 | Newton-Euler recursivo em quaternions | `escavadeira/rnea.py` | MuJoCo, erro ~$10^{-15}$ |
 | Ficha da máquina, com a fonte de cada número | `modelos/fichas/volvo_ec200d.json` | prospecto da EC200D |
 | Trabalho virtual $F = \tau/\ell$ e quadrilátero da caçamba | `escavadeira/geometria.py` | restrições do MuJoCo |
+| Pinos medidos nos desenhos do prospecto | `ferramentas/mede_prospecto.py` | três vistas concordam em ~4 cm |
 | Faixas de trabalho, forças ISO 6015, dimensões de transporte | `escavadeira/validacao.py` | prospecto, erro ≤ 3% |
 | Estabilidade estática e tabela ISO 10567 | `Validador.elevacao` | prospecto, erro mediano ~3% |
 

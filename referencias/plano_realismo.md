@@ -107,13 +107,16 @@ A escolha da máquina deixou de bloquear o projeto:
 - **Modelo:** o MuJoCo é gerado da ficha.
 - **Primeira ficha:** **Volvo EC200D**.
   - **Do prospecto:** dimensões, massas da lança, do braço, da caçamba e do contrapeso, cilindros, bombas, pressões e giro.
-  - **Ajustado aos resultados publicados** (`ferramentas/ajusta_geometria.py`):
-    - posições dos pinos e quadrilátero da caçamba → faixas de trabalho, forças ISO 6015 e cursos;
-    - divisão de massa entre chassi e estrutura superior e CG da estrutura → pontos de tombamento da tabela ISO 10567;
-    - pinos do cilindro da lança → pontos hidráulicos da tabela.
-  - **Resultado:** faixas e forças com erro ≤ 3%; tabela de elevação com erro mediano de 2–3% ([relatório](validacao_volvo_ec200d.md)).
+  - **Medido nos desenhos do prospecto** (`ferramentas/mede_prospecto.py`): os pinos da lança, do braço e do quadrilátero. O desenho das faixas de trabalho (pág. 12) é vetorial e está em escala sobre uma grade de 1 m; os furos dos pinos são círculos do PDF.
+    - a lança aparece em duas poses, o braço em três; as distâncias entre pinos do mesmo corpo se repetem entre poses (na lança, ao milímetro);
+    - o pé da lança, escondido atrás da cabine, é o centro da rotação entre as duas poses da lança; a vista de transporte (pág. 11) dá o mesmo ponto a 4 cm;
+    - a base do cilindro da lança, também escondida, é o ponto mais próximo dos eixos da haste em três poses (incerteza ~0,1 m);
+    - o quadrilátero da caçamba foi retocado em até 6 cm (os elos são curtos: 1 pt do desenho vale 57 mm, e a biela desenhada varia 7 cm entre as poses) para dar o giro de 175° e a força ISO 6015 da caçamba;
+    - a caçamba (pinos e casca) e as massas continuam as do ajuste.
+  - **Ajustado aos resultados publicados** (`ferramentas/ajusta_geometria.py`): divisão de massa entre chassi e estrutura superior e CG da estrutura → pontos de tombamento da tabela ISO 10567. Esse ajuste foi feito com a geometria anterior.
+  - **Resultado, agora como verificação independente:** faixas, forças e dimensões de transporte com erro ≤ 2,4%; tabela de elevação com erro mediano de 2,0% nos pontos limitados por tombamento e de 7% nos limitados pela hidráulica ([relatório](validacao_volvo_ec200d.md)). Os pontos hidráulicos ficam a 1,6% se a base do cilindro da lança descer 11 cm, dentro da incerteza dela; isso não foi feito, para a tabela continuar independente.
 - **Lições para os alunos:**
-  - o ajuste tem mais incógnitas do que dados, e a largura da faixa do braço não é determinada pelo prospecto (**identificabilidade**);
+  - antes de medir os desenhos, os pinos eram **ajustados** ao prospecto e também acertavam tudo com erro de ~3%, com o ressalto do cilindro da lança 1,3 m fora do lugar: o ajuste tem mais incógnitas do que dados (**identificabilidade**);
   - o próprio prospecto tem inconsistências: duas massas para a caçamba de 0,8 m³ e colunas de alcance máximo da tabela de elevação 0,1–0,2 m além do envelope.
 
 ### Proteção contra autodano
@@ -154,7 +157,7 @@ Até aqui a caçamba era uma caixa só visual; nada a tocava. A casca (`geometri
 - Os testes da hidráulica medem "no ar" (`cacamba_no_solo=False`), com os mesmos números de antes.
 - **Pose de referência × pose física (resolvido):** na pose de referência da ficha (caçamba a 99% do curso, pino a 0,27 m do chão) o fundo da casca ficava 0,14 m abaixo do solo. A pose de referência é só o referencial em que o ajuste lista os pinos, não uma pose física. A ficha a descrevia como "pose de repouso", o que estava errado.
   - A pose física padrão de `sim.carregar` passou a ser a **pose de transporte** (`sim.pose_transporte`): braço e caçamba recolhidos e lança baixada até a caçamba apoiar no chão, também em rampa.
-  - Nessa pose o modelo reproduz as dimensões do prospecto, agora no relatório de validação: comprimento total 9,48 × 9,56 m (−0,8%) e altura da lança 2,93 × 2,92 m (+0,3%). As medidas usam os pinos mais um raio de olhal de 0,08 m (estimativa, faixa de 0,05 a 0,15 m).
+  - Nessa pose o modelo reproduz as dimensões do prospecto, agora no relatório de validação: comprimento total 9,53 × 9,56 m (−0,3%) e altura da lança 2,98 × 2,92 m (+2,0%), com os pinos medidos. As medidas usam os pinos mais um raio de olhal de 0,08 m (estimativa, faixa de 0,05 a 0,15 m).
   - Essa conferência confirma os pinos e a pose, mas **não** a profundidade da casca: ±20% de profundidade mudam a altura em só 1–2 cm, menos do que a incerteza do olhal. A profundidade continua fixada pela capacidade de 0,8 m³.
 - Mantendo a lança para baixo com a caçamba apoiada, a máquina continua girando sobre a traseira até capotar. É físico (a força no alívio sobra para isso) e deve virar evento de tombamento no Notebook 6.
 

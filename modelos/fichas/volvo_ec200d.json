@@ -6,7 +6,7 @@
     "modelo": "EC200D",
     "classe": "escavadeira de esteiras de 20 t",
     "configuracao": "lança 5,7 m; braço 2,9 m; caçamba GP 0,8 m³; sapata 600 mm; contrapeso 4100 kg",
-    "descricao": "Primeira ficha do projeto. Os dados públicos vêm do prospecto; a geometria dos pinos foi ajustada às faixas de trabalho e às forças do prospecto; atrasos, atritos e folgas são faixas da literatura. Nenhum valor foi medido na máquina."
+    "descricao": "Primeira ficha do projeto. Os dados públicos vêm do prospecto; a geometria dos pinos foi medida nos desenhos do prospecto, e as faixas de trabalho, as forças e a tabela de elevação ficam para validação; atrasos, atritos e folgas são faixas da literatura. Nenhum valor foi medido na máquina."
   },
   "convencoes": {
     "unidades": "SI (m, kg, s, N, Pa, m³); ângulos em graus",
@@ -26,6 +26,11 @@
       "tipo": "ajuste",
       "ref": "ferramentas/ajusta_geometria.py: mínimos quadrados contra as faixas de trabalho, as forças ISO 6015 e os cursos dos cilindros do prospecto",
       "nota": "o problema tem mais incógnitas do que dados: existem outras geometrias igualmente compatíveis"
+    },
+    "desenho_prospecto": {
+      "tipo": "catalogo",
+      "ref": "ferramentas/mede_prospecto.py: centros dos furos dos pinos nos desenhos vetoriais do prospecto (faixas de trabalho, pág. 12, em escala sobre grade de 1 m; vista de transporte, pág. 11)",
+      "nota": "desenho de divulgação, não de fabricação: incerteza de ~2 cm nos pinos visíveis e de ~0,1 m nos escondidos (pé e base do cilindro da lança)"
     },
     "hydrasim": {
       "tipo": "software",
@@ -88,18 +93,18 @@
       "angulos_absolutos_2d": {"lanca": 15, "braco": -95, "cacamba": -215}
     },
     "pinos": {
-      "pe_lanca":           [0.093, 0.678],
-      "cil_lanca_base":     [0.218, -0.093],
-      "cil_lanca_haste":    [2.613, 1.061],
-      "cil_braco_base":     [2.714, 2.300],
-      "ponta_lanca":        [5.598, 2.153],
-      "cil_braco_haste":    [5.890, 3.068],
-      "cil_cacamba_base":   [6.036, 1.746],
-      "pivo_balancim":      [5.493, -0.325],
-      "pino_cacamba":       [5.346, -0.736],
-      "articulacao_biela":  [5.629, -0.875],
-      "pino_biela_cacamba": [5.013, -1.083],
-      "dente":              [4.143, 0.106]
+      "pe_lanca":           {"valor": [0.009, 0.756], "fonte": "desenho_prospecto", "nota": "centro da rotação da lança entre as duas poses da pág. 12 (a vista de transporte da pág. 11 dá o mesmo a 4 cm)"},
+      "cil_lanca_base":     {"valor": [0.580, 0.222], "fonte": "desenho_prospecto", "nota": "escondida atrás da cabine: ponto mais próximo dos eixos da haste em três poses, com o curso de 1,235 m entre as poses extremas (fica a ~9 cm dos eixos)"},
+      "cil_lanca_haste":    {"valor": [1.891, 2.302], "fonte": "desenho_prospecto"},
+      "cil_braco_base":     {"valor": [2.729, 2.763], "fonte": "desenho_prospecto"},
+      "ponta_lanca":        {"valor": [5.511, 2.230], "fonte": "desenho_prospecto"},
+      "cil_braco_haste":    {"valor": [5.932, 3.036], "fonte": "desenho_prospecto"},
+      "cil_cacamba_base":   {"valor": [6.117, 1.830], "fonte": "ajuste_prospecto", "nota": "desenho ajustado (até 6 cm) ao giro de 175° e à força ISO 6015 de 126 kN da caçamba, com ângulo de transmissão de pelo menos 25°: com as medidas exatas, a força não passa de ~116 kN"},
+      "pivo_balancim":      {"valor": [5.322, -0.245], "fonte": "ajuste_prospecto", "nota": "desenho ajustado (até 6 cm) ao giro de 175° e à força ISO 6015 de 126 kN da caçamba, com ângulo de transmissão de pelo menos 25°: com as medidas exatas, a força não passa de ~116 kN"},
+      "pino_cacamba":       {"valor": [5.260, -0.645], "fonte": "desenho_prospecto"},
+      "articulacao_biela":  {"valor": [5.589, -0.857], "fonte": "ajuste_prospecto", "nota": "balancim 0,668 m e biela 0,676 m (desenho: 0,608 m e 0,50–0,57 m); desenho ajustado (até 6 cm) ao giro de 175° e à força ISO 6015 de 126 kN da caçamba, com ângulo de transmissão de pelo menos 25°"},
+      "pino_biela_cacamba": {"valor": [4.927, -0.992], "fonte": "ajuste_prospecto", "nota": "caçamba da ficha anterior, transladada para o novo pino"},
+      "dente":              {"valor": [4.057, 0.197], "fonte": "ajuste_prospecto", "nota": "caçamba da ficha anterior, transladada para o novo pino"}
     },
     "corpos": {
       "giro":     {"pai": "chassi", "junta": "giro", "eixo": "z"},
@@ -121,7 +126,7 @@
         "diametro": {"valor": 0.120, "fonte": "prospecto"},
         "diametro_haste": {"valor": 0.085, "faixa": [0.080, 0.090], "fonte": "hydrasim", "nota": "valor da PC200-8"},
         "curso": {"valor": 1.235, "fonte": "prospecto"},
-        "comprimento_recolhido": {"valor": 1.910, "nota": "pinos da lança ajustados também à capacidade hidráulica da tabela de elevação"}
+        "comprimento_recolhido": {"valor": 1.734, "fonte": "desenho_prospecto", "nota": "comprimento na pose de profundidade máxima da pág. 12 (lança toda baixada)"}
       },
       "braco": {
         "quantidade": {"valor": 1, "fonte": "prospecto"},
@@ -129,7 +134,7 @@
         "diametro": {"valor": 0.130, "fonte": "prospecto"},
         "diametro_haste": {"valor": 0.090, "faixa": [0.085, 0.095], "fonte": "estimativa"},
         "curso": {"valor": 1.540, "fonte": "prospecto"},
-        "comprimento_recolhido": {"valor": 2.066, "nota": "o ajuste chega a 1,524 m de curso útil nas faixas do envelope (1% abaixo do prospecto)"}
+        "comprimento_recolhido": {"valor": 2.054, "fonte": "desenho_prospecto", "nota": "comprimento na pose de alcance máximo da pág. 12 (braço todo estendido)"}
       },
       "cacamba": {
         "quantidade": {"valor": 1, "fonte": "prospecto"},
@@ -137,7 +142,7 @@
         "diametro": {"valor": 0.115, "fonte": "prospecto"},
         "diametro_haste": {"valor": 0.080, "faixa": [0.075, 0.085], "fonte": "hydrasim", "nota": "valor da PC200-8"},
         "curso": {"valor": 1.065, "fonte": "prospecto"},
-        "comprimento_recolhido": 1.600
+        "comprimento_recolhido": {"valor": 1.740, "fonte": "ajuste_prospecto", "nota": "ajustado com o quadrilátero; o curso cobre os comprimentos desenhados na pág. 12 (1,73–2,74 m)"}
       }
     },
     "cacamba_casca": {
@@ -192,17 +197,17 @@
       },
       "lanca": {
         "massa": {"valor": 1851, "fonte": "prospecto", "nota": "inclui cilindros da lança, tubulações e pino"},
-        "cm": [2.539, 1.592], "caixa": [5.91, 0.67, 0.75], "eixo_caixa": ["pe_lanca", "ponta_lanca"]
+        "cm": [2.595, 1.969], "caixa": [5.91, 0.67, 0.75], "eixo_caixa": ["pe_lanca", "ponta_lanca"]
       },
       "braco": {
         "massa": {"valor": 917, "nota": "1017 kg do prospecto (com cilindro da caçamba, articulador e pino) menos balancim e biela"},
-        "cm": [5.643, 0.944], "caixa": [3.91, 0.44, 0.60], "eixo_caixa": ["ponta_lanca", "pino_cacamba"]
+        "cm": [5.696, 1.462], "caixa": [3.91, 0.44, 0.60], "eixo_caixa": ["ponta_lanca", "pino_cacamba"]
       },
-      "balancim": {"massa": 45, "cm": [5.561, -0.600], "caixa": [0.57, 0.35, 0.12], "eixo_caixa": ["pivo_balancim", "articulacao_biela"]},
-      "biela":    {"massa": 55, "cm": [5.321, -0.979], "caixa": [0.65, 0.40, 0.12], "eixo_caixa": ["articulacao_biela", "pino_biela_cacamba"]},
+      "balancim": {"massa": 45, "cm": [5.456, -0.551], "caixa": [0.57, 0.35, 0.12], "eixo_caixa": ["pivo_balancim", "articulacao_biela"]},
+      "biela":    {"massa": 55, "cm": [5.258, -0.925], "caixa": [0.65, 0.40, 0.12], "eixo_caixa": ["articulacao_biela", "pino_biela_cacamba"]},
       "cacamba": {
         "massa": {"valor": 624, "fonte": "prospecto", "nota": "caçamba de 0,8 m³ usada na massa operacional"},
-        "cm": [4.956, -0.158], "caixa": [1.40, 0.95, 0.90], "eixo_caixa": ["pino_cacamba", "dente"]
+        "cm": [4.870, -0.067], "caixa": [1.40, 0.95, 0.90], "eixo_caixa": ["pino_cacamba", "dente"]
       }
     }
   },
@@ -333,6 +338,7 @@
     "fim_de_curso": {
       "comprimento_amortecimento": {"valor": 0.04, "faixa": [0.02, 0.06], "nota": "o prospecto confirma o amortecimento, não o comprimento"},
       "fator_velocidade_residual": {"valor": 0.20, "faixa": [0.1, 0.4], "nota": "fração da velocidade máxima que o amortecedor deixa passar no batente, mesmo com a força no alívio"},
+      "pressao_pico_relativa": {"valor": 3.0, "faixa": [2.0, 5.0], "nota": "pressão máxima na cavidade do amortecedor ÷ pressão de alívio; sem limite, a caçamba carregada chega ao batente com forças de mais de 10× a do alívio e as restrições do quadrilátero cedem (a caçamba salta para a outra montagem)"},
       "velocidade_alerta": {"valor": 0.10, "faixa": [0.07, 0.15], "nota": "acima da chegada com o amortecedor sadio (0,2 × 0,3 m/s ≈ 0,06 m/s)"},
       "velocidade_dano": {"valor": 0.20, "faixa": [0.15, 0.30], "nota": "chegada ao batente acima disso danifica vedações, pinos e o próprio amortecedor"}
     },
