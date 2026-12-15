@@ -61,19 +61,22 @@ Os quaternions também aparecem em outros pontos da máquina:
 * Cada **IMU** (sensor inercial) instalada nos elos da escavadeira entrega a atitude como quaternion.
 * O **MuJoCo**, o motor de física que usamos, guarda a orientação de todos os corpos como quaternion `[w, x, y, z]`.
 
-Vamos ver primeiro o problema e depois a teoria. Abaixo, uma escavadeira de 20 t numa rampa lateral de 18°, com o braço estendido morro abaixo e 4 t de carga na caçamba. A simulação leva alguns segundos.
+Vamos ver primeiro o problema e depois a teoria. Abaixo, uma Volvo EC200D (20 t) parada de frente para um declive de 30°, com a lança erguida morro abaixo e 5 t penduradas na caçamba. A máquina é a mesma de todos os notebooks: geometria, massas e cilindros vêm da ficha `modelos/fichas/volvo_ec200d.json` (Notebook 2). A simulação leva alguns segundos.
 """)
 nb.code(r"""
-def simular(rampa=18, carga=4000, T=6.0, video=True):
-    qr = sim.quat_rampa(rampa)
-    m, d = sim.carregar(rampa, carga=carga, angulos_deg={"giro": -90, "lanca": 5, "braco": 25})
+FICHA = "volvo_ec200d"
+
+def simular(rampa=30, carga=5000, T=3.5, video=True):
+    qr = sim.quat_rampa(rampa, "frontal")                  # morro abaixo = +x (frente do chassi)
+    m, d = sim.carregar(rampa, "frontal", carga=carga, ficha=FICHA,
+                        angulos_deg={"giro": 0, "lanca": 40, "braco": 0, "cacamba": 60})
     r = sim.Renderizador(m, 480, 360) if video else None
     t, qc, quadros = [], [], []
     while d.time < T:
         mujoco.mj_step(m, d)
         t.append(d.time); qc.append(d.qpos[3:7].copy())     # quaternion do chassi
         if video and len(quadros) < d.time*20:
-            quadros.append(r.quadro(d, azimute=20, distancia=20))
+            quadros.append(r.quadro(d, azimute=60, distancia=22))
     return np.array(t), np.array(qc), quadros, qr
 
 t_tomb, q_tomb, quadros, q_rampa = simular()
@@ -94,7 +97,9 @@ ax[1].set(title="Inclinação relativa ao terreno (via quaternion)", xlabel="t [
 plt.tight_layout(); plt.show()
 """)
 nb.md(r"""
-**Observe:** os ângulos de Euler **saltam** (descontinuidades de ±180°) durante a capotagem, mas a inclinação calculada pelo quaternion varia de forma suave. Os saltos não são físicos: são um defeito da parametrização. Em Euler, a mesma atitude tem várias representações, e perto de $\theta = \pm 90°$ ela fica singular.
+**Observe:** quando a arfagem $\theta$ passa por 90°, a guinada e a rolagem **saltam** 180° de uma vez, mas a inclinação calculada pelo quaternion varia de forma suave. Os saltos não são físicos: são um defeito da parametrização. Em Euler, a mesma atitude tem várias representações, e em $\theta = \pm 90°$ ela fica singular. Um tombamento **para a frente** passa exatamente por esse ponto.
+
+> ⚠️ **Limite do modelo.** Só as esteiras e a casca da caçamba tocam o solo; a lança e o braço não têm geometria de contato. Por isso a simulação para em 3,5 s, logo depois de a máquina passar da vertical apoiada na caçamba: dali em diante a lança atravessaria o terreno.
 
 Ao fim deste notebook você vai saber **por que** isso acontece e como o MuJoCo integra o quaternion. As equações são exatamente as de Graf, eq. (29).
 """)
@@ -165,7 +170,7 @@ Escolha um eixo e um ângulo; o quaternion resultante é aplicado ao chassi no M
 nb.code(r"""
 import ipywidgets as W
 
-m_vis, d_vis = sim.carregar(angulos_deg={"lanca": -10, "braco": 70, "cacamba": 60})
+m_vis, d_vis = sim.carregar(ficha=FICHA, angulos_deg={"lanca": 20, "braco": 30, "cacamba": 60})
 r_vis = sim.Renderizador(m_vis, 560, 380)
 
 def mostrar_atitude(q, titulo=""):
@@ -237,7 +242,7 @@ plt.show()
 nb.md(r"""
 Para obter $(\dot\psi,\dot\theta,\dot\varphi)$ a partir de $\vec\omega'$, é preciso inverter $T$, e perto de 90° isso dá taxas **infinitas**.
 
-🚜 **Na escavadeira:** um capotamento lateral passa por 90° de rolagem. O integrador baseado em Euler explodiria exatamente aí. Os saltos do gráfico da Seção 1 são o mesmo fenômeno.
+🚜 **Na escavadeira:** o tombamento para a frente da Seção 1 passa por 90° de arfagem. Um integrador baseado em Euler explodiria exatamente aí, e os saltos do gráfico da Seção 1 são o mesmo fenômeno. (Num capotamento **lateral** a singularidade da convenção ZYX não aparece em 90° de rolagem, mas basta trocar a ordem dos eixos para que apareça: toda convenção de 3 ângulos tem a sua.)
 
 Os quaternions trocam as 3 coordenadas singulares por 4 coordenadas com uma restrição, $q^Tq = 1$, e **nunca** ficam singulares.
 
@@ -258,23 +263,26 @@ $$ q_{02} = q_{01}\circ q_{12} \qquad \text{(G-41)}$$
 $$ \omega^{2}_{02} = \bar q_{12}\circ\omega^{1}_{01}\circ q_{12} + \omega^{2}_{12} $$
 Em palavras: **atitudes se compõem por produto, e velocidades angulares se somam quando expressas no mesmo referencial.**
 
-🚜 A escavadeira é uma cadeia: mundo → chassi → giro (superestrutura) → lança → braço → caçamba. Cada junta é uma rotação em torno de um eixo fixo no elo anterior, e cada elo tem uma orientação de montagem $q_{\text{off}}$. Então
+🚜 A escavadeira é uma cadeia: mundo → chassi → giro (superestrutura) → lança → braço → caçamba. Cada junta é uma rotação em torno de um eixo fixo no elo anterior, e cada elo tem uma orientação de montagem $q_{\text{off}}$ (a do corpo quando o ângulo de junta é zero). Então
 $$ q_{\text{caçamba}} = q_{\text{chassi}}\circ q_{\text{giro}}(\theta_1)\circ q^{\text{off}}_{\text{lança}}\circ q_{\text{lança}}(\theta_2)\circ q^{\text{off}}_{\text{braço}}\circ q_{\text{braço}}(\theta_3)\circ q^{\text{off}}_{\text{caçamba}}\circ q_{\text{caçamba}}(\theta_4)$$
 
-Vamos calcular isso à mão e comparar com o MuJoCo, que guarda a atitude de cada corpo em `d.xquat`.
+Vamos calcular isso à mão e comparar com o MuJoCo, que guarda a atitude de cada corpo em `d.xquat`. Os eixos e as orientações de montagem saem do próprio modelo (`m.jnt_axis`, `m.body_quat`).
+
+No modelo gerado da ficha, $\theta = 0$ é a **pose de referência** dos desenhos, e todos os elos são montados alinhados ao chassi: $q_{\text{off}} = 1$. As juntas da lança, do braço e da caçamba giram em torno de $-y$, para que $\theta > 0$ levante o elo. O balancim e a biela do quadrilátero não entram na conta: a caçamba é filha do braço, e o quadrilátero é fechado por uma restrição.
 """)
 nb.code(r"""
-eixo  = {"giro": [0, 0, 1], "lanca": [0, 1, 0], "braco": [0, 1, 0], "cacamba": [0, 1, 0]}
-q_off = {"giro": Q.QI,
-         "lanca":   Q.from_axis_angle([0, 1, 0], np.deg2rad(-20)),   # euler="0 -20 0" no XML
-         "braco":   Q.from_axis_angle([0, 1, 0], np.deg2rad(60)),
-         "cacamba": Q.from_axis_angle([0, 1, 0], np.deg2rad(40))}
-
-theta = {"giro": 35, "lanca": -15, "braco": 20, "cacamba": -30}     # graus
-m_c, d_c = sim.carregar(rampa_deg=10, angulos_deg=theta)
+theta = {"giro": 35, "lanca": -15, "braco": 20, "cacamba": 30}      # graus
+m_c, d_c = sim.carregar(rampa_deg=10, ficha=FICHA, angulos_deg=theta,
+                        cacamba_no_solo=False)                      # só cinemática
+elos = ("giro", "lanca", "braco", "cacamba")
+eixo  = {e: m_c.jnt_axis[m_c.joint(e).id].copy() for e in elos}
+q_off = {e: m_c.body_quat[m_c.body(e).id].copy() for e in elos}
+for e in elos:
+    print(f"{e:8s} eixo = {eixo[e]}   q_off = {q_off[e]}")
+print()
 
 q = d_c.qpos[3:7].copy()                                           # q_chassi
-for elo in ("giro", "lanca", "braco", "cacamba"):
+for elo in elos:
     q = Q.mul(Q.mul(q, q_off[elo]), Q.from_axis_angle(eixo[elo], np.deg2rad(theta[elo])))  # (G-41)
     q_mj = d_c.xquat[m_c.body(elo).id]
     print(f"{elo:8s} à mão: {np.round(q, 5)}   MuJoCo: {np.round(q_mj, 5)}   "
@@ -294,9 +302,10 @@ def ruido_imu(q, sigma_graus=0.5):
     return Q.mul(q, Q.exp(rng.normal(scale=np.deg2rad(sigma_graus), size=3)))
 
 ts = np.linspace(0, 10, 200)
-verdade = {"lanca": -15 + 20*np.sin(0.6*ts), "braco": 20 + 35*np.sin(0.9*ts + 1), "cacamba": 50*np.sin(1.3*ts)}
+verdade = {"lanca": -15 + 20*np.sin(0.6*ts), "braco": 20 + 35*np.sin(0.9*ts + 1),
+           "cacamba": 50 + 60*np.sin(1.3*ts)}                 # dentro dos cursos dos cilindros
 estimado = {e: [] for e in verdade}
-m_c2, d_c2 = sim.carregar(rampa_deg=10, angulos_deg={"giro": 35})
+m_c2, d_c2 = sim.carregar(rampa_deg=10, ficha=FICHA, angulos_deg={"giro": 35}, cacamba_no_solo=False)
 for n_ in range(len(ts)):
     for e, v in verdade.items():                       # pose do braço (só cinemática)
         d_c2.qpos[m_c2.jnt_qposadr[m_c2.joint(e).id]] = np.deg2rad(v[n_])
@@ -405,10 +414,13 @@ Este é exatamente o modelo do **chassi solto** da escavadeira; no Notebook 3 so
 
 ### O efeito da raquete de tênis (Dzhanibekov)
 
-Um corpo com $J_1 < J_2 < J_3$ gira de forma estável em torno dos eixos de menor e de maior inércia, mas é **instável** em torno do eixo intermediário. Usaremos a inércia da superestrutura da escavadeira e integraremos (G-29) com RK4 e com o MuJoCo, sem gravidade.
+Um corpo com $J_1 < J_2 < J_3$ gira de forma estável em torno dos eixos de menor e de maior inércia, mas é **instável** em torno do eixo intermediário. Usaremos a inércia da superestrutura da EC200D (contrapeso, motor e cabine) e integraremos (G-29) com RK4 e com o MuJoCo, sem gravidade.
 """)
 nb.code(r"""
-J = np.diag([12000.0, 24000.0, 28000.0])          # superestrutura (kg·m²)
+# superestrutura da EC200D: momentos principais de inércia (kg·m²) e massa, tirados do modelo
+J = np.diag(np.sort(m_vis.body("giro").inertia))
+massa_sup = float(m_vis.body("giro").mass[0])
+print("J =", np.diag(J).round(0), "kg·m²   massa =", round(massa_sup), "kg")
 w0 = np.array([0.05, 2.0, 0.05])                    # quase todo em torno do eixo INTERMEDIÁRIO
 dt, T = 1e-3, 20.0
 
@@ -427,7 +439,7 @@ hist_q, hist_w = np.array(hist_q), np.array(hist_w)
 xml_corpo = f'''<mujoco><option gravity="0 0 0" timestep="{dt}" integrator="RK4"/>
   <worldbody><light pos="0 0 10"/>
     <body name="corpo"><freejoint/>
-      <inertial pos="0 0 0" mass="12000" diaginertia="{J[0,0]} {J[1,1]} {J[2,2]}"/>
+      <inertial pos="0 0 0" mass="{massa_sup}" diaginertia="{J[0,0]} {J[1,1]} {J[2,2]}"/>
       <geom type="box" size="2.0 1.3 0.5" rgba="0.95 0.7 0.1 1"/>
       <geom type="box" size="0.5 0.45 0.55" pos="0.6 0.7 1.0" rgba="0.2 0.3 0.4 1"/>
     </body></worldbody></mujoco>'''
@@ -471,34 +483,41 @@ nb.code(r"""
 nb.md(r"""
 ## 8. Explorando o tombamento 🚜
 
-Agora você tem as ferramentas para interpretar a cena da Seção 1. O MuJoCo integra o chassi com (G-29), mais as forças de contato das esteiras com o solo e as forças transmitidas pela superestrutura. O atrito é de Coulomb, com coeficiente $\mu$.
+Agora você tem as ferramentas para interpretar a cena da Seção 1. O MuJoCo integra o chassi com (G-29), mais as forças de contato das esteiras e da caçamba com o solo e as forças transmitidas pela superestrutura. O atrito é de Coulomb, com coeficiente $\mu$. Os cilindros seguram a pose como servos de posição (Notebook 3).
 
-Varie a rampa, a carga e o atrito. Em cada caso, responda: a máquina **tomba**, **escorrega** ou **fica estável**?
+Varie a rampa (de frente, `frontal`, ou de lado, `lateral`), a carga e o atrito. Em cada caso, responda: a máquina **tomba**, **escorrega** ou **fica estável**?
+
+Lembre o limite do modelo (Seção 1): a lança e o braço não tocam o solo, então o que acontece depois de a máquina passar de uns 60° de inclinação não é confiável. O critério abaixo decide antes disso.
+
+Os ângulos são relativos à pose de referência da ficha e as faixas dos controles seguem os cursos dos cilindros: lança de −60° a +44°, braço de −35° a +80°, caçamba de −30° a +144°. Se a caçamba começar enterrada, o simulador avisa.
 """)
 nb.code(r"""
-def experimento(rampa=18, carga_t=2.0, mu=0.7, giro=-90, lanca=5, braco=25):
-    qr = sim.quat_rampa(rampa)
-    m, d = sim.carregar(rampa, mu=mu, carga=carga_t*1000,
-                        angulos_deg={"giro": giro, "lanca": lanca, "braco": braco})
+def experimento(rampa=30, direcao="frontal", carga_t=3.0, mu=0.7, giro=0, lanca=40, braco=0, cacamba=60):
+    qr = sim.quat_rampa(rampa, direcao)
+    m, d = sim.carregar(rampa, direcao, mu=mu, carga=carga_t*1000, ficha=FICHA,
+                        angulos_deg={"giro": giro, "lanca": lanca, "braco": braco, "cacamba": cacamba})
     p0 = d.qpos[0:3].copy(); r = sim.Renderizador(m, 420, 300); quadros, incl = [], []
     while d.time < 5.0:
         mujoco.mj_step(m, d)
         incl.append(np.rad2deg(Q.angle_between(qr, d.qpos[3:7])))
         if len(quadros) < d.time*15:
-            quadros.append(r.quadro(d, azimute=20, distancia=20))
+            quadros.append(r.quadro(d, azimute=60, distancia=22))
+        if incl[-1] > 60:                     # já tombou; daqui em diante o modelo não vale
+            break
     desl = np.linalg.norm(d.qpos[0:3] - p0)
     estado = "TOMBOU" if max(incl) > 30 else ("ESCORREGOU" if desl > 0.3 else "estável")
     print(f"inclinação máx. = {max(incl):.1f}° | deslocamento = {desl:.2f} m  →  {estado}")
     media.show_video(quadros, fps=15)
 
-W.interact_manual(experimento, rampa=(0, 30, 1), carga_t=(0.0, 6.0, 0.5), mu=(0.1, 1.0, 0.05),
-                  giro=(-180, 180, 15), lanca=(-50, 40, 5), braco=(20, 140, 5));
+W.interact_manual(experimento, rampa=(0, 35, 1), direcao=["frontal", "lateral"], carga_t=(0.0, 6.0, 0.5),
+                  mu=(0.1, 1.0, 0.05), giro=(-180, 180, 15), lanca=(-60, 44, 2), braco=(-35, 80, 5),
+                  cacamba=(-30, 140, 10));
 """)
 nb.md(r"""
 #### Exercícios
-* 🟢 **7.1** Na rampa de 18° com carga de 2 t, para quais ângulos de **giro** a máquina tomba? Por que apontar o braço morro **acima** é mais seguro?
+* 🟢 **7.1** Na rampa frontal de 30°, com a lança erguida e 4 t de carga, para quais ângulos de **giro** a máquina tomba? Por que apontar o braço morro **acima** é mais seguro?
 * 🟡 **7.2** Mantenha 0 t de carga e reduza $\mu$. A partir de que valor a máquina escorrega? Compare com a previsão estática $\mu < \tan(\text{rampa})$.
-* 🔴 **7.3** Estime o limite de tombamento **estaticamente**: o momento do peso total em torno da aresta da esteira morro abaixo deve ser restaurador. Use as massas e CGs do arquivo `modelos/escavadeira.xml` e compare com a simulação. *(Este é o ponto de partida do Notebook 3.)*
+* 🔴 **7.3** Estime o limite de tombamento **estaticamente**: o momento do peso total em torno da aresta de apoio morro abaixo (a ponta da esteira, na rampa frontal) deve ser restaurador. Tire as massas e os CGs do modelo (`m.body_subtreemass`, `d.subtree_com`) ou da ficha `modelos/fichas/volvo_ec200d.json` e compare com a simulação. *(A tabela de capacidade de elevação do Notebook 2 faz a mesma conta em terreno plano.)*
 """, )
 nb.code(r"""
 # Espaço para os exercícios 7.1 – 7.3
@@ -527,7 +546,7 @@ import os, sys, time
 import mujoco.viewer
 
 def visualizador_atitude():
-    m, d = sim.carregar(angulos_deg={"lanca": -10, "braco": 70, "cacamba": 60})
+    m, d = sim.carregar(ficha=FICHA, angulos_deg={"lanca": 20, "braco": 30, "cacamba": 60})
     m.opt.gravity[:] = 0
     estado = {"q": Q.QI.copy(), "corpo": True}
     passo = np.deg2rad(5)

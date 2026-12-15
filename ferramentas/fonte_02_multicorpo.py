@@ -83,7 +83,7 @@ print(inspect.getsource(Escavadeira.rnea))
 """)
 nb.md(r"""
 ### Conferência contra o MuJoCo
-O MuJoCo calcula $h$ (`qfrc_bias`) e $M$ (`mj_fullM`) com algoritmos próprios, em matrizes. Se o nosso RNEA em quaternions estiver certo, os dois resultados coincidem até o erro de arredondamento. Usamos o protótipo genérico do Notebook 1, com a base presa ao chão.
+O MuJoCo calcula $h$ (`qfrc_bias`) e $M$ (`mj_fullM`) com algoritmos próprios, em matrizes. Se o nosso RNEA em quaternions estiver certo, os dois resultados coincidem até o erro de arredondamento. Usamos o protótipo genérico `modelos/escavadeira.xml`, com a base presa ao chão: a caçamba dele é acionada direto, sem quadrilátero, e a cadeia aberta é o caso que o RNEA recursivo resolve sem restrições.
 """)
 nb.code(r"""
 xml = sim.XML_ESCAVADEIRA.read_text().replace('<freejoint name="base"/>', '')
@@ -119,7 +119,7 @@ Erros da ordem de $10^{-15}$: os dois modelos são **o mesmo**, escritos de form
 nb.md(r"""
 ## 2. Uma máquina real: a ficha da Volvo EC200D
 
-O protótipo do Notebook 1 tem números "típicos da classe". Para treinar operadores, o modelo precisa ser **de uma máquina**. Escolhemos a **Volvo EC200D** (19,8 t, lança de 5,7 m, braço de 2,9 m), pelo prospecto publicado pelo fabricante.
+O protótipo da Seção 1 tem números "típicos da classe". Para treinar operadores, o modelo precisa ser **de uma máquina**. Escolhemos a **Volvo EC200D** (19,8 t, lança de 5,7 m, braço de 2,9 m), pelo prospecto publicado pelo fabricante.
 
 O prospecto **não** traz uma tabela com o que um modelo dinâmico precisa: posições dos pinos, centros de massa, inércias. Traz duas coisas que ajudam:
 - **desenhos em escala**: o desenho das faixas de trabalho é vetorial, sobre uma grade de 1 m, e os furos dos pinos são círculos do PDF. Os pinos da lança e do braço foram **medidos** nele (`ferramentas/mede_prospecto.py`), com incerteza de uns 2 cm; o pé da lança e a base do cilindro da lança ficam atrás da cabine e saem da geometria de duas poses;

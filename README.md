@@ -66,7 +66,7 @@ escavadeira/    biblioteca comum
 modelos/
   fichas/         fichas de máquina em JSON (formato em fichas/FORMATO.md)
   esquema/        esquema JSON das fichas
-  escavadeira.xml protótipo genérico usado no Notebook 1
+  escavadeira.xml protótipo genérico (cadeia aberta): teste do RNEA × MuJoCo
 ferramentas/
   fonte_XX_*.py   FONTE de cada notebook (gera as versões colab/ e local/)
   valida_mujoco.py  testes: identidades de Graf e RNEA × MuJoCo (precisão de máquina)
@@ -190,7 +190,7 @@ Com a caçamba padrão da EC200D, a cabine fica **fora de alcance**, como mostra
 
 A ficha `volvo_ec200d_desgastada` herda a anterior e muda só folgas, vazamento, atrito e histerese: é o cenário "máquina gasta" do treinador.
 
-O Notebook 1 ainda usa o protótipo genérico `modelos/escavadeira.xml`, com caçamba de acionamento direto e parâmetros típicos da classe. Os próximos notebooks usam as fichas.
+Todos os notebooks usam a ficha da EC200D. O protótipo genérico `modelos/escavadeira.xml` (caçamba de acionamento direto, sem quadrilátero, parâmetros típicos da classe) ficou só para a conferência do RNEA em quaternions contra o MuJoCo (`valida_mujoco.py` e Notebook 2, Seção 1), que precisa de uma cadeia aberta sem restrições.
 
 ## Referências
 
