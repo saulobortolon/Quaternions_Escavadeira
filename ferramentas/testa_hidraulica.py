@@ -6,7 +6,7 @@
 
 Verifica velocidades em vazio, carga parada, limite de potência, divisão de vazão
 e o efeito da característica de vazão das válvulas (Fig. 11 do artigo),
-o antirricochete do giro e as massas efetivas.
+o antirricochete do giro, a regeneração do braço e as massas efetivas.
 Roda no CI:  python ferramentas/testa_hidraulica.py
 """
 import os
@@ -92,6 +92,9 @@ def main():
             # descendo, a lança vai mais rápido que o nominal: o peso empurra o óleo
             # pelo orifício de saída (é o que a válvula de saída controla)
             acima = 0.35 if (fn == "lanca" and s < 0) else tol
+            # recolhendo o braço (cilindro avançando), a regeneração soma a vazão da haste
+            if fn == "braco" and s > 0 and f.existe("hidraulica.funcoes.braco.regeneracao"):
+                acima = 0.6
             r = abs(vp)/nominal_p
             ok = abs(abs(vs)/vmax_servo[k] - 1) < tol and 1 - tol < r < 1 + acima and np.sign(vp) == s
             falhas += verifica(f"velocidade {fn} {'+' if s > 0 else '−'}", ok,
@@ -177,7 +180,26 @@ def main():
                        f"volta {volta[True][0]:.1f}° com a válvula, {volta[False][0]:.1f}° sem; "
                        f"oscilação final ±{volta[True][1]:.2f}° × ±{volta[False][1]:.2f}°")
 
-    # 9. massa efetiva com os outros atuadores travados (mola de óleo, Notebook 3 §4)
+    # 9. regeneração do braço: recolhendo a partir do braço estendido com 2 t, o peso
+    #    ajuda e, sem regeneração, a câmara do pistão cavita
+    res = {}
+    for k_reg in (f["hidraulica.funcoes.braco.regeneracao.razao_orificio"], 0.0):
+        fx = f.alterar("hidraulica.funcoes.braco.regeneracao.razao_orificio", k_reg)
+        m, d, c = preparar("pressao", ficha=fx, carga=2000, pose={"lanca": 0, "braco": 70, "cacamba": 60})
+        jq = m.jnt_qposadr[m.joint("braco").id]
+        a0, cav, qr = d.qpos[jq], 0, 0.0
+        for _ in range(int(1.5/m.opt.timestep)):
+            c.aplicar([0, 0, 1, 0], m.opt.timestep)
+            mujoco.mj_step(m, d)
+            cav += c.cavitando[2]
+            qr = max(qr, c.q_reg[2])
+        res[k_reg > 0] = (cav*m.opt.timestep, np.rad2deg(a0 - d.qpos[jq]), qr)
+    ok = res[True][0] < 0.05 and res[False][0] > 0.3 and res[True][1] > 1.2*res[False][1] and res[False][2] == 0
+    falhas += verifica("regeneração do braço", ok,
+                       f"cavitação {res[True][0]:.2f} s com, {res[False][0]:.2f} s sem; braço recolhe "
+                       f"{res[True][1]:.0f}° × {res[False][1]:.0f}° em 1,5 s; vazão regenerada máx {res[True][2]*6e4:.0f} L/min")
+
+    # 10. massa efetiva com os outros atuadores travados (mola de óleo, Notebook 3 §4)
     from escavadeira.mjcf import GeradorMJCF
     m, d, c = preparar("pressao", carga=3000)
     ger = GeradorMJCF(f)

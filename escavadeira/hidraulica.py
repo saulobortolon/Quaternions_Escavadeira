@@ -29,6 +29,10 @@ Arquitetura (simplificada) da EC200D:
 - divisão de vazão: se a soma pedida passa do que as bombas dão (vazão máxima ou
   potência do motor), todas as funções recebem a mesma fração (tipo LUDV);
 - a saída para o tanque é um orifício com a mesma abertura do carretel;
+- regeneração (funções com "regeneracao" na ficha; na EC200D, o braço): no
+  avanço do cilindro, uma retenção deixa o óleo da câmara da haste passar para a
+  do pistão, e o retorno ao tanque é estrangulado; a válvula fecha quando a
+  pressão do pistão sobe (cavando). Evita a cavitação quando o peso ajuda;
 - alívio por câmara (pressão máxima) e anticavitação (pressão mínima zero).
 """
 import numpy as np
@@ -130,6 +134,9 @@ class ControleHidraulico:
         self.Ca, self.Cb = np.zeros(n), np.zeros(n)          # orifícios de saída (carretel todo aberto)
         self.Qa_max, self.Qb_max = np.zeros(n), np.zeros(n)  # vazão de entrada pedida, por lado
         self.Ca_fim, self.Cb_fim = np.full(n, np.inf), np.full(n, np.inf)   # amortecedores
+        self.C_reg = np.zeros(n)                           # regeneração haste -> pistão (0 = sem)
+        self.p_corte_reg = np.full(n, np.inf)
+        self.ret_reg = np.ones(n)
         for i, fn in enumerate(FUNCOES):
             assert m.actuator(i).name == fn, "ordem dos atuadores: giro, lanca, braco, cacamba"
             ff = f"{h}.funcoes.{fn}"
@@ -158,6 +165,11 @@ class ControleHidraulico:
             self.Qa_max[i], self.Qb_max[i] = self.Qmax[i], self.Ab[i]*v_rec
             self.Cb[i] = self.Ab[i]*v_nom/np.sqrt(dp_saida)
             self.Ca[i] = self.Aa[i]*v_rec/np.sqrt(dp_saida)
+            rg = f"{ff}.regeneracao"
+            if fn != "giro" and f.existe(rg):
+                self.C_reg[i] = f[f"{rg}.razao_orificio"]*self.Cb[i]
+                self.p_corte_reg[i] = f[f"{rg}.pressao_corte"]
+                self.ret_reg[i] = f[f"{rg}.abertura_retorno"]
             if fn != "giro" and self.Lc > 0:
                 # amortecedor: no batente, com a entrada no alívio, a velocidade cai a r·v_nom
                 pb_fim = self.p_alivio[i]*self.Aa[i]/self.Ab[i]
@@ -178,6 +190,7 @@ class ControleHidraulico:
         self.t_parada = np.full(n, np.inf)                 # giro: tempo desde que parou com o carretel fechado
         self.damping_base = m.tendon_damping.copy()
         self.v_neutro = np.zeros(n)                        # velocidade quando o carretel fechou
+        self.q_reg = np.zeros(n)                           # vazão regenerada (haste -> pistão), m³/s
         self.no_alivio = np.zeros(n, bool)
         self.cavitando = np.zeros(n, bool)
         self.p_bomba = 0.0
@@ -232,6 +245,7 @@ class ControleHidraulico:
         fracao = min(1.0, Q_disp/Q_ped.sum()) if Q_ped.sum() > 0 else 1.0
         Q_ent = Q_ped*fracao
         self.Q_bomba = Q_ent.sum()
+        self.q_reg[:] = 0.0
         for i in range(n):
             a = abs(u[i])
             if a > 1e-6:
@@ -263,7 +277,9 @@ class ControleHidraulico:
             if a > 1e-6:
                 # entrada: vazão compensada; saída: orifício. Os dois implícitos na
                 # pressão da própria câmara (estável com orifícios muito "duros").
-                if u[i] > 0:
+                if u[i] > 0 and self.C_reg[i] > 0:
+                    pa_n, pb_n = self._avanco_regenerativo(i, a, pa, pb, Qa, Qb, ha, hb, Q_ent[i], pmax)
+                elif u[i] > 0:
                     q, dq = _orificio(a*self.Cb[i], pb, self.dp_t)
                     pb_n = pb + hb*(Qb - q)/(1 + hb*dq)
                     qe, dqe = self._entrada(Q_ent[i], pa, pmax)
@@ -280,6 +296,25 @@ class ControleHidraulico:
             self.p[i] = np.clip([pa_n, pb_n], 0.0, pmax)
         self._amortecer(x, xd)
         self._aplicar_forcas()
+
+    def _avanco_regenerativo(self, i, a, pa, pb, Qa, Qb, ha, hb, Q_ent, pmax):
+        """Avanço com regeneração. s = 1 com a pressão do pistão baixa e 0 acima do
+        corte (rampa nos 20% abaixo dele). Saída ao tanque: orifício a·C_b·(1 − s(1 − r));
+        passagem haste -> pistão: orifício s·a·C_reg com retenção (só se p_b > p_a).
+        As duas câmaras ficam acopladas pela passagem: as vazões são linearizadas
+        nas pressões novas e o sistema 2×2 é resolvido (implícito, como nos outros casos)."""
+        pc = self.p_corte_reg[i]
+        s = float(np.clip((pc - pa)/(0.2*pc), 0.0, 1.0))
+        q, dq = _orificio(a*self.Cb[i]*(1 - s*(1 - self.ret_reg[i])), pb, self.dp_t)
+        qe, dqe = self._entrada(Q_ent, pa, pmax)
+        qr, dqr = (_orificio(s*a*self.C_reg[i], pb - pa, self.dp_t) if (s > 0 and pb > pa) else (0.0, 0.0))
+        # Δa = ha(Qa + qe − dqe·Δa + qr + dqr(Δb − Δa));  Δb = hb(Qb − q − dq·Δb − qr − dqr(Δb − Δa))
+        M = np.array([[1 + ha*(dqe + dqr), -ha*dqr],
+                      [-hb*dqr, 1 + hb*(dq + dqr)]])
+        r = np.array([ha*(Qa + qe + qr), hb*(Qb - q - qr)])
+        da, db = np.linalg.solve(M, r)
+        self.q_reg[i] = max(qr + dqr*(db - da), 0.0)
+        return pa + da, pb + db
 
     def _entrada(self, Q, p, pmax):
         """Vazão de entrada com o compensador: igual à pedida enquanto sobra

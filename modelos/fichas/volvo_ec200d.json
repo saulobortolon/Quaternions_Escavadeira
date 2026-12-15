@@ -241,7 +241,14 @@
                   "amortecimento_relativo": {"valor": 0.25, "faixa": [0.1, 0.4], "fonte": "estimativa"}},
       "braco":   {"cilindro": "braco", "bombas": 2, "pressao_alivio": 32.4e6,
                   "volume_morto": {"valor": 3.0e-3, "faixa": [1.5e-3, 5.0e-3], "fonte": "estimativa"},
-                  "amortecimento_relativo": {"valor": 0.25, "faixa": [0.1, 0.4], "fonte": "estimativa"}},
+                  "amortecimento_relativo": {"valor": 0.25, "faixa": [0.1, 0.4], "fonte": "estimativa"},
+                  "regeneracao": {
+                    "fonte_padrao": "estimativa",
+                    "nota": "recolhendo o braço (cilindro avançando), o óleo que sai da câmara da haste passa por uma retenção para a do pistão em vez de ir todo ao tanque; o prospecto confirma a regeneração do braço, não os valores. Só no modelo de pressões",
+                    "pressao_corte": {"valor": 12.0e6, "faixa": [8.0e6, 18.0e6], "nota": "pressão na câmara do pistão acima da qual a válvula de regeneração fecha (cavando, a força toda é necessária); fecha ao longo de 20% abaixo dela"},
+                    "abertura_retorno": {"valor": 0.15, "faixa": [0.08, 0.4], "nota": "fração do orifício de retorno ao tanque que fica aberta com a regeneração ativa; a restrição sobe a pressão da haste e empurra o óleo para o pistão"},
+                    "razao_orificio": {"valor": 1.0, "faixa": [0.5, 2.0], "nota": "orifício da passagem haste → pistão ÷ orifício de retorno nominal (carretel todo aberto)"}
+                  }},
       "cacamba": {"cilindro": "cacamba", "bombas": 1, "pressao_alivio": 32.4e6,
                   "volume_morto": {"valor": 4.0e-3, "faixa": [2.0e-3, 6.0e-3], "fonte": "estimativa"},
                   "amortecimento_relativo": {"valor": 0.25, "faixa": [0.1, 0.4], "fonte": "estimativa"}},
