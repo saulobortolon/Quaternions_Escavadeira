@@ -6,7 +6,8 @@
 
 Verifica velocidades em vazio, carga parada, limite de potência, divisão de vazão
 e o efeito da característica de vazão das válvulas (Fig. 11 do artigo),
-o antirricochete do giro, a regeneração do braço e da lança e as massas efetivas.
+o antirricochete do giro, a regeneração do braço e da lança, o circuito
+de duas bombas (confluxo e prioridades) e as massas efetivas.
 Roda no CI:  python ferramentas/testa_hidraulica.py
 """
 import os
@@ -234,7 +235,31 @@ def main():
                        f"{res['com'][1]:.2f} × {res['sem'][1]:.2f} m/s; bomba {res['com'][2]*6e4:.0f} × {res['sem'][2]*6e4:.0f} L/min; "
                        f"empurrando o chão levanta a máquina {res['com'][3]:.1f}° × {res['sem'][3]:.1f}°")
 
-    # 11. massa efetiva com os outros atuadores travados (mola de óleo, Notebook 3 §4)
+    # 11. circuito de duas bombas: o giro sozinho usa só a P2 (a P1 fica na espera);
+    #     com o braço junto, a prioridade do giro na P2 empurra o braço para a P1;
+    #     a potência das duas bombas não passa do motor
+    def media_bombas(fx, js, T=1.5):
+        m, d, c = preparar("pressao", ficha=fx, carga=1000)
+        V, Q, P = [], [], []
+        for n in range(int(T/m.opt.timestep)):
+            c.aplicar(js, m.opt.timestep)
+            mujoco.mj_step(m, d)
+            if n*m.opt.timestep > 1.0:
+                V.append(c.velocidades()); Q.append(c.Q_por_bomba.copy()); P.append(c.potencia)
+        return np.mean(V, axis=0), np.mean(Q, axis=0), max(P)
+    sem_prio = f.alterar("hidraulica.circuito.prioridades",
+                         [r for r in f["hidraulica.circuito.prioridades"] if r["funcao"] != "giro"])
+    _, Qg, Pg = media_bombas(f, [1, 0, 0, 0])
+    Vp, Qp, Pp = media_bombas(f, [1, 0, 1, 0])
+    Vs, Qs, _ = media_bombas(sem_prio, [1, 0, 1, 0])
+    Pmax = f["hidraulica.bombas.potencia_motor"]*f["hidraulica.bombas.rendimento_global"]
+    ok = (Qg[0] < 1e-6 and Qg[1] > 0 and Vp[0] >= Vs[0] and Vp[2] < Vs[2] and max(Pg, Pp) <= 1.001*Pmax)
+    falhas += verifica("circuito: confluxo e prioridades", ok,
+                       f"giro sozinho: P1/P2 = {Qg[0]*6e4:.0f}/{Qg[1]*6e4:.0f} L/min; giro + braço com/sem prioridade "
+                       f"do giro: giro {Vp[0]:.3f}/{Vs[0]:.3f} rad/s, braço {Vp[2]:.3f}/{Vs[2]:.3f} m/s; "
+                       f"potência máx {max(Pg, Pp)/1e3:.0f} kW (limite {Pmax/1e3:.0f})")
+
+    # 12. massa efetiva com os outros atuadores travados (mola de óleo, Notebook 3 §4)
     from escavadeira.mjcf import GeradorMJCF
     m, d, c = preparar("pressao", carga=3000)
     ger = GeradorMJCF(f)

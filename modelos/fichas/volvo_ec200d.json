@@ -273,6 +273,18 @@
         "torque_freio_antirricochete": {"valor": 6.5e4, "faixa": [5.0e4, 8.0e4], "fonte": "hydrasim"}
       }
     },
+    "circuito": {
+      "fonte_padrao": "hipotese",
+      "nota": "só no modelo de pressões. O prospecto confirma o confluxo das duas bombas e as prioridades de lança, braço e giro, não o circuito; este é o arranjo típico de escavadeiras de 20 t com duas bombas. Cada função tem uma bomba principal e, se tiver, uma de confluxo; a vazão pedida se divide igualmente entre elas. Em cada bomba, as funções que a têm como principal vêm antes das que só a usam como confluxo (é a prioridade do braço sobre o confluxo da lança na P2); uma regra de prioridade ativa passa a função à frente das listadas em 'sobre'",
+      "principal": {"lanca": "P1", "cacamba": "P1", "braco": "P2", "giro": "P2"},
+      "confluxo": {"lanca": "P2", "braco": "P1"},
+      "prioridades": [
+        {"bomba": "P1", "funcao": "lanca", "sentido": "avanco", "sobre": ["braco"], "nota": "prioridade da lança: subindo, ela passa à frente do confluxo do braço na P1 (lança e braço juntos ao carregar)"},
+        {"bomba": "P2", "funcao": "giro", "sobre": ["braco"], "nota": "prioridade do giro: na P2 o giro passa à frente do braço (girar e recolher o braço juntos)"}
+      ],
+      "controle_potencia": "total",
+      "nota_controle_potencia": "controle de potência total: as duas bombas têm o mesmo limite de vazão, P_motor/(p1 + p2); uma bomba parada fica na pressão de espera (a margem do load sensing)"
+    },
     "valvulas": {
       "fonte_padrao": "estimativa",
       "nota": "só no modelo de pressões (escavadeira/hidraulica.py): carretel de centro fechado, entrada compensada (load sensing com divisão de vazão) e saída por orifício",

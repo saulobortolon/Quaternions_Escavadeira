@@ -75,7 +75,7 @@ class Painel:
         if self.pressao_real:
             pc = c.p.copy()
             pb = c.p_bomba
-            potencia = c.p_bomba*c.Q_bomba
+            potencia = getattr(c, "potencia", c.p_bomba*c.Q_bomba)
             alivio = bool(np.any(c.no_alivio))
             cavit = bool(np.any(c.cavitando))
         else:

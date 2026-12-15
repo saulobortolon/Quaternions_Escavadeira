@@ -26,8 +26,16 @@ tem:
 Arquitetura (simplificada) da EC200D:
 - carretel de centro fechado, com a entrada compensada: a vazão pedida é
   abertura × vazão nominal, independente da carga (load sensing);
-- divisão de vazão: se a soma pedida passa do que as bombas dão (vazão máxima ou
-  potência do motor), todas as funções recebem a mesma fração (tipo LUDV);
+- duas bombas com confluxo e prioridades (seção "hidraulica.circuito" da ficha):
+  cada função tem uma bomba principal e, se tiver, uma de confluxo, e a vazão
+  pedida se divide igualmente entre elas. Cada bomba tem o seu load sensing (maior
+  carga entre as funções que ela alimenta + margem) e o controle de potência é
+  total: as duas têm o limite de vazão P_motor/(p1 + p2). Em cada bomba a vazão
+  vai por níveis: funções que a têm como principal (nível 0) antes das que só a
+  usam em confluxo (nível −1); uma regra de prioridade ativa ("giro sobre braço
+  na P2") rebaixa as funções listadas para o nível −0,5. Dentro de um nível, se
+  não dá para todos, todos recebem a mesma fração (tipo LUDV). Sem a seção na
+  ficha, uma bomba só, com todas as funções no mesmo nível;
 - a saída para o tanque é um orifício com a mesma abertura do carretel;
 - regeneração (funções com "regeneracao" na ficha; na EC200D, braço e lança):
   num sentido do movimento ("sentido" na ficha), uma retenção deixa o óleo da
@@ -129,6 +137,7 @@ class ControleHidraulico:
         self.pico_am = f[f"{fc}.pressao_pico_relativa"] if f.existe(f"{fc}.pressao_pico_relativa") else np.inf
 
         n = m.nu
+        self._circuito(f, Qb)
         self.Aa, self.Ab = np.zeros(n), np.zeros(n)
         self.V0, self.Qmax, self.p_alivio = np.zeros(n), np.zeros(n), np.zeros(n)
         self.xmin, self.xmax = np.full(n, -np.inf), np.full(n, np.inf)
@@ -208,6 +217,76 @@ class ControleHidraulico:
         self.VMAX = self.Qmax/self.Aa                      # para o Assistente e os gráficos
         self._aplicar_forcas()
 
+    def _circuito(self, f, Qb):
+        """Bombas, divisão das vazões pedidas entre elas e níveis de prioridade."""
+        n, ci = len(FUNCOES), "hidraulica.circuito"
+        if f.existe(ci):
+            principal = f[f"{ci}.principal"]
+            confluxo = f.valor(f"{ci}.confluxo", {})
+            regras = f.valor(f"{ci}.prioridades", [])
+            controle = f.valor(f"{ci}.controle_potencia", "total")
+            assert controle == "total", f"{ci}.controle_potencia: só 'total' está implementado"
+            self.nomes_bombas = sorted(set(principal.values()) | set(confluxo.values()))
+            Qk = np.full(len(self.nomes_bombas), Qb)
+        else:                                    # uma bomba equivalente, sem prioridades
+            principal, confluxo, regras = {fn: "P" for fn in FUNCOES}, {}, []
+            self.nomes_bombas = ["P"]
+            Qk = np.array([self.Q_bombas])
+        K = len(self.nomes_bombas)
+        assert len(self.nomes_bombas) == 1 or K == f["hidraulica.bombas.quantidade"], "bombas do circuito × hidraulica.bombas.quantidade"
+        self.Qmax_bomba = Qk
+        self.fracao_bomba = np.zeros((n, K))     # parte da vazão pedida que vai a cada bomba
+        self.nivel_base = np.full((n, K), -np.inf)
+        for i, fn in enumerate(FUNCOES):
+            ks = [self.nomes_bombas.index(principal[fn])]
+            self.nivel_base[i, ks[0]] = 0
+            if fn in confluxo:
+                ks.append(self.nomes_bombas.index(confluxo[fn]))
+                self.nivel_base[i, ks[1]] = -1
+            if len(self.nomes_bombas) > 1:
+                assert len(ks) == f[f"hidraulica.funcoes.{fn}.bombas"], f"circuito × hidraulica.funcoes.{fn}.bombas"
+            self.fracao_bomba[i, ks] = 1.0/len(ks)
+        self.prioridades = []        # (bomba, função, sentido: +1, −1 ou 0 = os dois, funções rebaixadas)
+        for r in regras:
+            k, i = self.nomes_bombas.index(r["bomba"]), FUNCOES.index(r["funcao"])
+            assert self.nivel_base[i, k] > -np.inf, f"prioridade de {r['funcao']} em {r['bomba']}, que não a alimenta"
+            sobre = [FUNCOES.index(fn) for fn in r["sobre"]]
+            self.prioridades.append((k, i, {"avanco": 1, "recolhimento": -1}.get(r.get("sentido"), 0), sobre))
+        self.p_bombas = np.zeros(K)
+        self.Q_por_bomba = np.zeros(K)
+        self.potencia = 0.0
+
+    def _dividir_vazao(self, u, Q_ped):
+        """Vazão que cada função recebe, pelas bombas, prioridades e potência."""
+        K = len(self.nomes_bombas)
+        R = Q_ped[:, None]*self.fracao_bomba
+        nivel = self.nivel_base.copy()
+        for k, i, s, sobre in self.prioridades:
+            if R[i, k] > 0 and (s == 0 or u[i]*s > 0):
+                for j in sobre:
+                    nivel[j, k] = min(nivel[j, k], -0.5)
+        # load sensing de cada bomba; parada, fica na pressão de espera (a margem)
+        p_carga = np.where(u > 0, self.p[:, 0], self.p[:, 1])
+        p = np.full(K, self.margem)
+        for k in range(K):
+            usam = R[:, k] > 0
+            if usam.any():
+                p[k] = min(p_carga[usam].max() + self.margem, self.p_alivio_principal + self.margem)
+        Qlim = np.minimum(self.Qmax_bomba, self.P_motor/p.sum())     # controle de potência total
+        G = np.zeros_like(R)
+        for k in range(K):
+            A = Qlim[k]
+            usam = R[:, k] > 0
+            for L in sorted(set(nivel[usam, k]), reverse=True):
+                idx = usam & (nivel[:, k] == L)
+                D = R[idx, k].sum()
+                G[idx, k] = R[idx, k]*min(1.0, A/D)
+                A = max(A - G[idx, k].sum(), 0.0)
+        self.p_bombas, self.Q_por_bomba, self.Q_lim_bomba = p, G.sum(axis=0), Qlim
+        self.p_bomba = p.max()
+        self.potencia = float(p @ self.Q_por_bomba)
+        return G.sum(axis=1)
+
     # ---------- estado mecânico ----------
     def posicoes(self):
         out = np.empty(self.m.nu)
@@ -246,19 +325,23 @@ class ControleHidraulico:
         x, xd = self.posicoes(), self.velocidades()
         Va, Vb = self.volumes(x)
         n = self.m.nu
-        # bomba: load sensing -> pressão = maior carga + margem; vazão limitada pela potência
-        ativos = np.abs(u) > 1e-6
-        p_carga = [self.p[i, 0] if u[i] > 0 else self.p[i, 1] for i in range(n) if ativos[i]]
-        self.p_bomba = min(max(p_carga, default=0.0) + self.margem, self.p_alivio_principal + self.margem)
-        Q_disp = min(self.Q_bombas, self.P_motor/max(self.p_bomba, 1e6))
+        # vazão pedida por função; as bombas dividem (_dividir_vazao)
         Q_ped = np.abs(u)*np.where(u >= 0, self.Qa_max, self.Qb_max)
         for i in np.nonzero((self.C_reg > 0) & (u*self.sentido_reg > 0))[0]:
             # com a regeneração ativa, o carretel dá só uma fração da vazão da bomba
             pe, ps = self.p[i] if u[i] > 0 else self.p[i, ::-1]
             Q_ped[i] *= 1 - self._sigma_reg(i, pe, ps)*(1 - self.bomba_reg[i])
-        fracao = min(1.0, Q_disp/Q_ped.sum()) if Q_ped.sum() > 0 else 1.0
-        Q_ent = Q_ped*fracao
-        self.Q_bomba = Q_ent.sum()
+        # o compensador de uma função perto do alívio não deixa passar a vazão toda
+        # (_entrada: Q·√((p_alívio − p)/margem)); na divisão, as bombas só reservam
+        # o que ela absorve, e o resto fica para as outras funções. A vazão de
+        # entrada volta à escala do carretel, sem passar do pedido nem do limite
+        # das bombas que alimentam a função (uma função sozinha: como sem divisão)
+        p_ent = np.where(u > 0, self.p[:, 0], self.p[:, 1])
+        absorve = np.sqrt(np.clip((self.p_alivio - p_ent)/self.margem, 1e-4, 1.0))
+        G = self._dividir_vazao(u, Q_ped*absorve)
+        teto = (self.fracao_bomba > 0) @ self.Q_lim_bomba
+        Q_ent = np.minimum(np.minimum(G/absorve, Q_ped), teto)
+        self.Q_bomba = self.Q_por_bomba.sum()
         self.q_reg[:] = 0.0
         for i in range(n):
             a = abs(u[i])

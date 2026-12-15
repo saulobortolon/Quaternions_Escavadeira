@@ -110,11 +110,12 @@ nb.md(r"""
 * **Pilotagem hidráulica.** O joystick não move o carretel diretamente: ele abre uma pequena válvula redutora que manda óleo a 3,9 MPa para a ponta do carretel. Essa linha piloto tem **atraso**.
 * **Carretel de centro fechado.** No neutro, as duas câmaras do cilindro ficam **fechadas**: o cilindro trava, preso pelo óleo.
 * **Load sensing (LS).** A bomba ajusta o seu deslocamento para manter a pressão de saída um pouco acima (a *margem*, ≈ 2 MPa) da **maior** pressão de carga entre as funções acionadas. Um **compensador** antes de cada carretel faz a vazão depender só da abertura, não da carga.
-* **Divisão de vazão.** Se as funções pedem mais do que as bombas dão, todas recebem a mesma fração do que pediram (como na válvula LUDV).
-* **Limite de potência.** O motor diesel tem 115 kW. A bomba reduz a vazão quando $p\cdot Q$ chega ao que o motor dá.
+* **Duas bombas e confluxo.** São duas bombas iguais, P1 e P2, cada uma com o seu load sensing. No modelo, P1 alimenta a lança e a caçamba, P2 o braço e o giro. A lança e o braço recebem também a outra bomba (**confluxo**), metade da vazão de cada uma.
+* **Prioridades.** A lança subindo tem prioridade sobre o braço em P1, e o giro sobre o braço em P2: o braço só recebe o que sobra. Entre funções de mesma prioridade, todas recebem a mesma fração do que pediram (como na válvula LUDV).
+* **Limite de potência.** O motor diesel tem 115 kW. As bombas reduzem a vazão quando $p_1Q_1 + p_2Q_2$ chega ao que o motor dá (controle de potência total).
 * **Alívio e anticavitação.** Uma válvula abre se a pressão passa do limite; outra deixa entrar óleo do tanque se a pressão cai a zero.
 
-A máquina real tem mais: **prioridades** entre funções, **confluxo** das bombas, **regeneração** do braço, válvulas de retenção da lança. Por enquanto o modelo tem a regeneração da lança e do braço (seção 6); os outros recursos estão nos exercícios e na seção 11.
+O prospecto da Volvo confirma o confluxo e as prioridades (lança, braço, giro), mas não diz qual bomba alimenta qual carretel: a divisão acima é uma **hipótese** da ficha (seção `hidraulica.circuito`), típica de escavadeiras desta classe. A **regeneração** da lança e do braço está na seção 6. Ainda faltam as válvulas de retenção da lança e as folgas (seção 11).
 
 > 🔰 **Nivelamento: pressão, vazão e potência.**
 > * Pressão $p$ [Pa = N/m²]: 1 MPa = 10 bar ≈ 10 kgf/cm². A força num pistão de área $A$ é $F = pA$.
@@ -393,16 +394,50 @@ for i, (rot, js) in enumerate(casos.items()):
           + ", ".join(f"{nomes[k]} {vr[k]:.2f}" for k in range(1, 4) if js[k]))
     ax.bar(np.arange(1, 4) + 0.25*(i - 1), [vr[k] if js[k] else 0 for k in range(1, 4)], 0.25, label=rot)
 ax.set_xticks([1, 2, 3], nomes[1:]); ax.set_ylabel("velocidade / nominal"); ax.legend(fontsize=8)
-ax.set_title("divisão de vazão (tipo LUDV): todas as funções recebem a mesma fração")
+ax.set_title("divisão de vazão entre as duas bombas")
 plt.tight_layout(); plt.show()
 """)
 nb.md(r"""
-🚜 Na EC200D real, a válvula tem **prioridades**: a lança subindo e o giro passam à frente do braço, por exemplo. Aqui a divisão é proporcional (todas recebem a mesma fração); fica como exercício.
+Com duas bombas, a divisão não é a mesma para todos. A lança subindo tem prioridade em P1, e a caçamba só tem P1: as duas perdem velocidade. O braço tem P2 inteira (o giro está parado) e quase não perde.
+
+**Experimento 3: prioridade do giro sobre o braço.** O operador gira e recolhe o braço ao mesmo tempo (o movimento de voltar ao caminhão), com 1 t na caçamba. Rodamos com a ficha da EC200D e com uma cópia **sem a regra de prioridade do giro**. Para cada bomba, olhamos a vazão e a pressão.
+""")
+nb.code(r"""
+SEM_PRIO_GIRO = f.alterar("hidraulica.circuito.prioridades",
+                          [r for r in f["hidraulica.circuito.prioridades"] if r["funcao"] != "giro"])
+
+def rodar_bombas(ficha, js, T=1.5):
+    m, d, c = preparar(ficha=ficha, carga=1000.0)
+    t, v, Q, p = [], [], [], []
+    for n in range(int(round(T/DT))):
+        c.aplicar(js, DT); mujoco.mj_step(m, d)
+        t.append(n*DT); v.append(c.velocidades()); Q.append(c.Q_por_bomba.copy()); p.append(c.p_bombas.copy())
+    return c, np.array(t), np.array(v), np.array(Q), np.array(p)
+
+c0 = preparar()[2]
+print("bombas:", "; ".join(f"{b}: " + ", ".join(fn for fn, k in zip(FUNCOES, c0.fracao_bomba[:, j]) if k > 0) for j, b in enumerate(c0.nomes_bombas)))
+fig, ax = plt.subplots(1, 3, figsize=(12, 3.5))
+for rot, fx, est in (("com prioridade do giro", f, "-"), ("sem prioridade", SEM_PRIO_GIRO, "--")):
+    c, t, v, Q, p = rodar_bombas(fx, [1, 0, 1, 0])
+    j = t > 1.0
+    print(f"{rot:24s} giro {v[j, 0].mean():.2f} rad/s, braço {v[j, 2].mean():.2f} m/s; "
+          + "; ".join(f"{b} {Q[j, k].mean()*6e4:.0f} L/min a {p[j, k].mean()/1e6:.0f} MPa"
+                      for k, b in enumerate(c.nomes_bombas)))
+    ax[0].plot(t, v[:, 0], "C0" + est, label=rot)
+    ax[1].plot(t, v[:, 2], "C1" + est, label=rot)
+    for k, b in enumerate(c.nomes_bombas):
+        ax[2].plot(t, Q[:, k]*6e4, f"C{k+2}" + est, label=f"{b}, {rot}")
+ax[0].set_title("giro [rad/s]"); ax[1].set_title("braço [m/s]"); ax[2].set_title("vazão das bombas [L/min]")
+for a in ax: a.set_xlabel("t [s]"); a.legend(fontsize=7)
+plt.tight_layout(); plt.show()
+""")
+nb.md(r"""
+Enquanto o giro acelera, a pressão em P2 fica perto do alívio do giro, e as duas bombas ficam no limite de potência ($p_1Q_1 + p_2Q_2 \approx P$, por isso $Q_1 = Q_2$ bem abaixo do máximo). Com prioridade, o giro é servido primeiro e o braço fica com o resto; sem ela, os dois dividem pela mesma fração. A diferença é pequena aqui porque o giro, perto do alívio, não consegue usar a vazão extra (o compensador estrangula). Note também que P1 trabalha mesmo sem nenhuma função própria acionada: é o confluxo para o braço.
 
 #### Exercícios
 * 🟢 **5.1** Com os números da tabela, calcule a carga máxima que a lança levanta nesta pose antes do alívio, e compare com a simulação.
 * 🟡 **5.2** Modo econômico: a Volvo tem modos de trabalho que limitam a rotação do motor. Rode o experimento 1 com `f.alterar("hidraulica.bombas.potencia_motor", 80e3)`. Qual o tempo de subida a mais com 3 t?
-* 🔴 **5.3** Implemente **prioridade** da lança: numa cópia de `ControleHidraulico.aplicar`, dê à lança a vazão que ela pede (até $Q_{\text{disp}}$) e divida o resto entre as outras funções. Compare com o gráfico de barras.
+* 🔴 **5.3** Outra hipótese de circuito: tire o confluxo do braço (`f.alterar("hidraulica.circuito.confluxo", {"lanca": "P2"})`) e mude as bombas do braço na ficha para 1 (`hidraulica.funcoes.braco.bombas`). Repita os experimentos 2 e 3. Quanto o braço perde sozinho? E com o giro? Qual arranjo você acha que a Volvo usou, pelos tempos de ciclo do prospecto?
 """)
 nb.code(r"""
 # Espaço para os exercícios 5.1 – 5.3
@@ -794,7 +829,7 @@ nb.md(r"""
 | cadeia de comando | histerese → tempo morto → 2 × 1ª ordem → zona morta → $q(u)$ | `comando.py` |
 | câmaras | $\dot p = \frac{\beta_{\text{ef}}}{V}(\sum Q - \dot V)$, $\beta_{\text{ef}}$ com mangueiras | `hidraulica.py` |
 | servo | $F = k(x_{\text{ref}} - x)$, $k = \beta A_a^2/V_a + \beta A_b^2/V_b$ | `sim.ControleTaxa`, `mjcf.py` |
-| bomba | LS: $p = \max p_{\text{carga}} + \Delta p_{LS}$, $Q \le \min(Q_{\max}, P/p)$, divisão proporcional | `hidraulica.py` |
+| bombas | duas, cada uma com LS: $p_k = \max p_{\text{carga}} + \Delta p_{LS}$; $Q_k \le \min(Q_{\max}, P/(p_1+p_2))$; confluxo da lança e do braço; prioridades lança e giro sobre o braço, proporcional no mesmo nível | `hidraulica.py`, `hidraulica.circuito` |
 | saída | orifício $Q = C u \sqrt{\Delta p}$ | `hidraulica.py` |
 | alívio, anticavitação | $0 \le p \le p_{\text{alívio}}$ | `hidraulica.py` |
 | regeneração | retenção saída → entrada, $q = C_{\text{reg}}u\sqrt{\Delta p}$; retorno estrangulado; braço: corte pela pressão de entrada; lança: só com a carga puxando, e menos vazão da bomba | `hidraulica.py` |
@@ -803,7 +838,7 @@ nb.md(r"""
 | atrito | Coulomb + viscoso no tendão (Stribeck na ficha, ainda não no modelo) | `mjcf.py` |
 
 **Previsto para as próximas versões deste notebook** (plano em `referencias/plano_realismo.md`):
-- **prioridades/confluxo** da válvula da EC200D;
+- válvulas de **retenção da lança** (sem vazamento com a lança parada);
 - atrito de **Stribeck** no modelo e o stick-slip do giro;
 - **folgas** nos pinos: um estudo offline com o contato de Lankarani-Nikravesh numa junta, para calibrar um modelo reduzido que caiba no passo de 2 ms;
 - **tempos de ciclo** da ficha técnica como validação;
