@@ -331,10 +331,50 @@ class ControleTaxa:
         return out
 
 
+def desenhar_cilindros(m, d, scn):
+    """Acrescenta à cena os cilindros hidráulicos: camisa presa ao pino da base e
+    haste presa ao pino da ponta, sobre a linha entre os pinos (o tendão do modelo).
+    Os comprimentos vêm da ficha: a camisa vai até L_min − folga e a haste também
+    tem L_min − folga, então o pistão fica dentro da camisa em todo o curso.
+    Só desenho: não muda a dinâmica. Usa os <numeric> cil_*_desenho dos modelos
+    gerados de ficha; outros tendões ficam como estão."""
+    try:
+        ey = d.xmat[m.body("giro").id].reshape(3, 3)[:, 1]
+    except KeyError:
+        ey = np.array([0.0, 1.0, 0.0])
+    camisa, haste = np.array([0.62, 0.45, 0.06, 1.0]), np.array([0.85, 0.87, 0.9, 1.0])
+    for k in range(m.ntendon):
+        dados = _numerico(m, f"{m.tendon(k).name}_desenho", None)
+        if dados is None:
+            continue
+        dc, dh, Lmin, _, n, afast, folga = dados
+        adr = m.tendon_adr[k]
+        p0, p1 = d.site_xpos[m.wrap_objid[adr]], d.site_xpos[m.wrap_objid[adr + 1]]
+        u = (p1 - p0)/np.linalg.norm(p1 - p0)
+        lados = (-1, 1) if n > 1 else (0,)
+        for s in lados:
+            o = s*afast*ey
+            for a, b, raio, cor in ((p0 + o, p0 + o + u*(Lmin - folga), dc/2 + 0.02, camisa),
+                                    (p1 + o, p1 + o - u*(Lmin - folga), dh/2, haste),
+                                    (p0 + o - u*0.07, p0 + o + u*0.07, dc/2 + 0.02, camisa),   # olhal da base
+                                    (p1 + o - u*0.06, p1 + o + u*0.06, dh/2 + 0.02, haste)):  # olhal da haste
+                if scn.ngeom >= scn.maxgeom:
+                    return
+                gg = scn.geoms[scn.ngeom]
+                mujoco.mjv_initGeom(gg, mujoco.mjtGeom.mjGEOM_CAPSULE, np.zeros(3), np.zeros(3), np.eye(3).ravel(), cor)
+                mujoco.mjv_connector(gg, mujoco.mjtGeom.mjGEOM_CAPSULE, raio, a, b)
+                scn.ngeom += 1
+
+
 class Renderizador:
     def __init__(self, m, largura=640, altura=480):
         self.m = m
         self.r = mujoco.Renderer(m, altura, largura)
+        # nos modelos de ficha os cilindros são desenhados por desenhar_cilindros
+        self.opcao = mujoco.MjvOption()
+        self.cilindros = any(_numerico(m, f"{m.tendon(k).name}_desenho", None) is not None for k in range(m.ntendon))
+        if self.cilindros:
+            self.opcao.flags[mujoco.mjtVisFlag.mjVIS_TENDON] = 0
         self.cam = mujoco.MjvCamera()
         self.cam.distance, self.cam.azimuth, self.cam.elevation = 22, 20, -15
 
@@ -347,15 +387,20 @@ class Renderizador:
             self.cam.distance = distancia
         if elevacao is not None:
             self.cam.elevation = elevacao
-        self.r.update_scene(d, self.cam)
+        self.r.update_scene(d, self.cam, scene_option=self.opcao)
+        if self.cilindros:
+            desenhar_cilindros(self.m, d, self.r.scene)
         return self.r.render()
 
     def cabine(self, d, painel=None):
         """Vista do operador (câmera 'cabine' dos modelos gerados de ficha), sem o
         vidro; com painel (escavadeira/painel.py), desenha os instrumentos."""
         op = mujoco.MjvOption()
+        op.flags[:] = self.opcao.flags
         op.geomgroup[2] = 0
         self.r.update_scene(d, camera="cabine", scene_option=op)
+        if self.cilindros:
+            desenhar_cilindros(self.m, d, self.r.scene)
         img = self.r.render()
         return painel.desenhar(img) if painel is not None else img
 

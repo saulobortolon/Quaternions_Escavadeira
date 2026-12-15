@@ -20,6 +20,12 @@ import numpy as np
 from .geometria import Geometria2D
 
 RAIO_VISUAL = {"lanca": 0.24, "braco": 0.17, "balancim": 0.05, "biela": 0.05, "cacamba": 0.08}
+# chapas laterais (só visual): contorno convexo dos pinos do corpo, arredondado nos
+# olhais -> lança e braço ficam aproximadamente triangulares vistos de lado.
+# (raio do olhal, largura) em m, estimativas da classe de 20 t
+CHAPA_VISUAL = {"lanca": (0.22, 0.55), "braco": (0.18, 0.45)}
+FOLGA_CILINDRO = 0.12        # do centro do pino ao fundo da camisa e ao pistão [m]
+VAO_LANCA = (-0.5, 0.45)     # vão central da plataforma (y, m) onde ficam o pé da lança e os cilindros
 
 
 def _f(v):
@@ -128,9 +134,12 @@ class GeradorMJCF:
         c = np.asarray(f["geometria.colisao.cabine.centro"], float)
         h = np.asarray(f["geometria.colisao.cabine.meia"], float)
         cx0, cy0, zp = c[0] - h[0], c[1] - h[1], c[2] - h[2]
+        # vão central da lança: pé da lança e base dos cilindros ficam à vista
+        ve, vd = max(cy0, VAO_LANCA[1]), VAO_LANCA[0]
         caixas = [((x0, -larg/2, 0.0), (cx0, larg/2, 1.0)),          # atrás da cabine (motor, capô)
-                  ((cx0, -larg/2, 0.0), (x1, cy0, 1.0)),             # à direita da cabine (tanques, caixa)
-                  ((cx0, cy0, 0.0), (x1, larg/2, zp))]               # piso da cabine
+                  ((cx0, -larg/2, 0.0), (x1, vd, 1.0)),              # à direita do vão (tanques, caixa)
+                  ((cx0, vd, -0.25), (x1, ve, 0.0)),                 # fundo do vão (chassi giratório)
+                  ((cx0, ve, 0.0), (x1, larg/2, zp))]                # piso da cabine
         return [f'<geom type="box" size="{_f((np.array(b) - np.array(a))/2)}" pos="{_f((np.array(a) + np.array(b))/2)}"/>'
                 for a, b in caixas]
 
@@ -315,9 +324,17 @@ class GeradorMJCF:
                       f'{ind}  {self.inercial(c, piv)}']
             r = RAIO_VISUAL.get(c, 0.06)
             com_casca = c == g.ponta_corpo and self.f.existe("geometria.cacamba_casca")
+            if c in CHAPA_VISUAL:
+                ro, larg = CHAPA_VISUAL[c]
+                qs = [np.zeros(3)] + [_xyz(g.pinos[p]) - piv for _, p in sites[c]]
+                ang = np.linspace(0, 2*np.pi, 16, endpoint=False)
+                vert = [(q[0] + ro*np.cos(a), y, q[2] + ro*np.sin(a))
+                        for q in qs for a in ang for y in (-larg/2, larg/2)]
+                self._malhas.append(f'<mesh name="chapa_{c}" vertex="{" ".join(f"{v:.4f}" for p in vert for v in p)}"/>')
+                linhas.append(f'{ind}  <geom name="chapa_{c}" type="mesh" mesh="chapa_{c}"/>')
             for nome_site, p in sites[c]:
                 q = _xyz(g.pinos[p]) - piv
-                if not (com_casca and p == g.ponta_pino):     # a casca já desenha a corda até o dente
+                if not (com_casca and p == g.ponta_pino) and c not in CHAPA_VISUAL:
                     linhas.append(f'{ind}  <geom type="capsule" fromto="0 0 0 {_f(q)}" size="{r:.3g}"/>')
                 linhas.append(f'{ind}  <site name="{nome_site}" pos="{_f(q)}"/>')
             for corpo_f, geom in formas.values():
@@ -331,7 +348,7 @@ class GeradorMJCF:
                 M, cm, _ = _compor(self._componentes(c))
                 malhas, casca = self.casca_cacamba(piv)
                 if casca:
-                    self._malhas = malhas
+                    self._malhas += malhas
                     linhas += [f"{ind}  {x}" for x in casca]
                 else:
                     linhas.append(f'{ind}  <geom type="box" size="{np.linalg.norm(d)/2:.3g} 0.5 0.03" '
@@ -351,12 +368,17 @@ class GeradorMJCF:
 
         x0, x1 = -(rtras - 0.6), 1.3                    # estrutura (visual)
         z_cp0 = hcp - hg
-        tendoes, atuadores, sensores = [], [], []
+        tendoes, atuadores, sensores, desenhos = [], [], [], []
         for nome, c in g.cilindros.items():
             L0, L1 = c["L_min"], c["L_min"] + c["curso"]
             tendoes.append(f'    <spatial name="cil_{nome}" range="{L0:.6g} {L1:.6g}" solreflimit="0.005 1" '
                            f'damping="{c["n"]*visc:.6g}" frictionloss="{c["n"]*coul:.6g}">'
                            f'<site site="{site_de[c["base"]]}"/><site site="{site_de[c["haste"]]}"/></spatial>')
+            # desenho (sim.desenhar_cilindros): diâmetros, comprimentos e afastamento do par
+            dc, dh = f[f"geometria.cilindros.{nome}.diametro"], f[f"geometria.cilindros.{nome}.diametro_haste"]
+            afast = (CHAPA_VISUAL["lanca"][1]/2 + dc/2 + 0.03) if c["n"] > 1 else 0.0   # par ao lado da lança
+            desenhos.append(f'    <numeric name="cil_{nome}_desenho" data="{dc:.4g} {dh:.4g} {L0:.5g} {c["curso"]:.5g} '
+                            f'{c["n"]} {afast:.4g} {FOLGA_CILINDRO}"/>')
             p = f[f"hidraulica.funcoes.{nome}.pressao_alivio"]
             fmax, fmin = p*c["A_cab"]*c["n"], -p*c["A_haste"]*c["n"]
             if hidraulica == "pressao":
@@ -392,6 +414,7 @@ class GeradorMJCF:
     <numeric name="altura_chassi" data="0.005"/>
     <numeric name="vmax" data="{_f(vmax)}"/>
     <numeric name="hidraulica_pressao" data="{1 if hidraulica == "pressao" else 0}"/>
+{chr(10).join(desenhos)}
   </custom>
   <default>
     <geom contype="0" conaffinity="0" density="0" rgba="0.95 0.7 0.1 1"/>

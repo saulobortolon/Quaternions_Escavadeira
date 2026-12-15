@@ -32,6 +32,11 @@ FORMATO = "ficha-escavadeira/1"
 _CHAVES_META = {"fonte_padrao", "nota", "descricao", "fonte", "ref", "url", "tipo"}
 
 
+# menor comprimento morto de um cilindro (recolhido − curso) que acomoda olhais,
+# fundo, pistão e guia da haste [m]; estimativa para cilindros de 100–150 mm
+COMPRIMENTO_MORTO_MIN = 0.35
+
+
 def _eh_numero(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
@@ -242,6 +247,14 @@ class Ficha:
             for lado in ("base", "haste"):
                 if cil.get(lado) not in pinos:
                     problemas.append(f"cilindro {nome}: pino '{cil.get(lado)}' desconhecido")
+            # o pistão corre dentro da camisa: recolhido = curso + comprimento morto
+            # (olhais, fundo, pistão e guia da haste); abaixo de ~0,35 m não cabe
+            pre = f"geometria.cilindros.{nome}"
+            if self.existe(f"{pre}.comprimento_recolhido") and self.existe(f"{pre}.curso"):
+                morto = self[f"{pre}.comprimento_recolhido"] - self[f"{pre}.curso"]
+                if morto < COMPRIMENTO_MORTO_MIN:
+                    problemas.append(f"cilindro {nome}: recolhido − curso = {morto:.3f} m < "
+                                     f"{COMPRIMENTO_MORTO_MIN} m: o pistão não cabe na camisa")
         if "comando" in self.dados:
             from .comando import FUNCOES, parametros_comando
             for fn in FUNCOES:
