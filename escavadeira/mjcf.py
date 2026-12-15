@@ -488,10 +488,15 @@ class GeradorMJCF:
 """
 
     # ---------- massa efetiva e amortecimento ----------
-    def massas_efetivas(self, m, d):
+    def massas_efetivas(self, m, d, travar_outros=False):
         """Massa (ou inércia) efetiva vista por cada atuador na pose atual, com o chassi
         parado e as restrições de fechamento respeitadas: 1/m_ef = J·P·Jᵀ, onde P é a
-        inversa de M projetada nas restrições."""
+        inversa de M projetada nas restrições.
+
+        travar_outros=False: as outras juntas ficam livres (limite inferior; é o que
+        dá o kv do servo). True: os outros atuadores ficam travados, como quando as
+        suas câmaras estão fechadas; é a massa que a mola de óleo de um cilindro
+        sente com os outros parados (Notebook 3, §4)."""
         import mujoco
         m.opt.jacobian = mujoco.mjtJacobian.mjJAC_DENSE
         mujoco.mj_forward(m, d)
@@ -499,24 +504,34 @@ class GeradorMJCF:
         M = np.zeros((nv, nv))
         mujoco.mj_fullM(m, d, M)
         sel = np.arange(6, nv)                       # chassi parado
-        Minv = np.linalg.inv(M[np.ix_(sel, sel)])
+        Minv0 = np.linalg.inv(M[np.ix_(sel, sel)])
         eq = d.efc_type == mujoco.mjtConstraint.mjCNSTR_EQUALITY
-        G = _denso_efc(m, d)[eq][:, sel] if d.nefc else np.zeros((0, len(sel)))
+        G0 = _denso_efc(m, d)[eq][:, sel] if d.nefc else np.zeros((0, len(sel)))
         TJ = np.zeros((m.ntendon, nv))
         if m.ntendon:
             mujoco.mju_sparse2dense(TJ, d.ten_J, m.ten_J_rownnz, m.ten_J_rowadr, m.ten_J_colind)
-        if len(G):
-            A = G @ Minv @ G.T
-            Minv = Minv - Minv @ G.T @ np.linalg.pinv(A) @ G @ Minv
+        Ja = np.zeros((m.nu, nv))
+        for i in range(m.nu):
+            if m.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT:
+                Ja[i, m.jnt_dofadr[m.actuator_trnid[i, 0]]] = 1.0
+            else:
+                Ja[i] = TJ[m.actuator_trnid[i, 0]]
+
+        def projetada(G):
+            if not len(G):
+                return Minv0
+            A = G @ Minv0 @ G.T
+            # rcond: linhas quase nulas (a componente fora do plano do fechamento,
+            # com o resíduo numérico de µm da restrição) não podem travar o giro
+            return Minv0 - Minv0 @ G.T @ np.linalg.pinv(A, rcond=1e-9, hermitian=True) @ G @ Minv0
+
+        P = projetada(G0)
         saida = {}
         for i in range(m.nu):
-            nome = m.actuator(i).name
-            if m.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT:
-                J = np.zeros(nv)
-                J[m.jnt_dofadr[m.actuator_trnid[i, 0]]] = 1.0
-            else:
-                J = TJ[m.actuator_trnid[i, 0]]
-            saida[nome] = 1.0/float(J[sel] @ Minv @ J[sel])
+            if travar_outros:
+                outros = [k for k in range(m.nu) if k != i]
+                P = projetada(np.vstack([G0, Ja[outros][:, sel]]))
+            saida[m.actuator(i).name] = 1.0/float(Ja[i, sel] @ P @ Ja[i, sel])
         return saida
 
 

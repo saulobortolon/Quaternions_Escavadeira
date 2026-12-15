@@ -5,7 +5,8 @@
            Jaiswal et al., Multibody Syst. Dyn. 65 (2024).
 
 Verifica velocidades em vazio, carga parada, limite de potência, divisão de vazão
-e o efeito da característica de vazão das válvulas (Fig. 11 do artigo).
+e o efeito da característica de vazão das válvulas (Fig. 11 do artigo),
+o antirricochete do giro e as massas efetivas.
 Roda no CI:  python ferramentas/testa_hidraulica.py
 """
 import os
@@ -157,6 +158,33 @@ def main():
               and img.shape == (480, 720, 3) and img.any() and L["estimado"] == (modo == "servo"))
         falhas += verifica(f"painel ({modo})", ok, f"bomba {L['p_bomba']/1e6:.1f} MPa, lança "
                            f"{pa/1e6:.1f}/{pb/1e6:.1f} MPa (pistão/haste), motor {L['carga_motor']:.0%}")
+
+    # 8. giro: a válvula antirricochete dispara na parada e reduz o ricochete
+    volta = {}
+    for G in (f["hidraulica.valvulas.condutancia_antirricochete"], 0.0):
+        fx = f.alterar("hidraulica.valvulas.condutancia_antirricochete", G)
+        m, d, c = preparar("pressao", ficha=fx)
+        jq, th = m.jnt_qposadr[m.joint("giro").id], []
+        for n in range(int(8.0/m.opt.timestep)):
+            c.aplicar([1 if n*m.opt.timestep < 2.5 else 0, 0, 0, 0], m.opt.timestep)
+            mujoco.mj_step(m, d)
+            th.append(d.qpos[jq])
+        th = np.rad2deg(th)
+        i = int(np.argmax(th))
+        volta[G > 0] = (th[i] - th[i:].min(), np.ptp(th[-750:])/2)
+    ok = volta[True][0] < 0.8*volta[False][0] and volta[True][1] < 0.5*volta[False][1]
+    falhas += verifica("antirricochete do giro", ok,
+                       f"volta {volta[True][0]:.1f}° com a válvula, {volta[False][0]:.1f}° sem; "
+                       f"oscilação final ±{volta[True][1]:.2f}° × ±{volta[False][1]:.2f}°")
+
+    # 9. massa efetiva com os outros atuadores travados (mola de óleo, Notebook 3 §4)
+    from escavadeira.mjcf import GeradorMJCF
+    m, d, c = preparar("pressao", carga=3000)
+    ger = GeradorMJCF(f)
+    livre, trav = ger.massas_efetivas(m, d), ger.massas_efetivas(m, d, travar_outros=True)
+    ok = all(0 < livre[k] <= trav[k]*1.0001 for k in livre)
+    falhas += verifica("massas efetivas", ok, ", ".join(f"{k} {livre[k]/1e3:.0f}/{trav[k]/1e3:.0f} t" for k in livre)
+                       + " (livres/travados; giro em t·m²)")
 
     if falhas:
         sys.exit(f"{falhas} verificação(ões) falharam")

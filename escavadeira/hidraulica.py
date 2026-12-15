@@ -20,7 +20,8 @@ tem:
 - a câmara de entrada pode cavitar numa carga que puxa (lança descendo);
 - o amortecimento de fim de curso é um orifício na cavidade do cabeçote,
   cuja força cresce com o quadrado da velocidade;
-- o giro freia pela pressão na câmara de saída, com a válvula antirricochete.
+- o giro freia pela pressão na câmara de saída; quando para, a válvula
+  antirricochete liga as câmaras por um instante e evita o ricochete.
 
 Arquitetura (simplificada) da EC200D:
 - carretel de centro fechado, com a entrada compensada: a vazão pedida é
@@ -174,7 +175,9 @@ class ControleHidraulico:
                 self.p[i] = [p0, (p0*self.Aa[i] - F)/self.Ab[i]]
             self.p[i] = np.clip(self.p[i], 0, self.p_alivio[i])
         self.t_neutro = np.full(n, np.inf)                 # tempo desde que o carretel fechou
+        self.t_parada = np.full(n, np.inf)                 # giro: tempo desde que parou com o carretel fechado
         self.damping_base = m.tendon_damping.copy()
+        self.v_neutro = np.zeros(n)                        # velocidade quando o carretel fechou
         self.no_alivio = np.zeros(n, bool)
         self.cavitando = np.zeros(n, bool)
         self.p_bomba = 0.0
@@ -232,16 +235,24 @@ class ControleHidraulico:
         for i in range(n):
             a = abs(u[i])
             if a > 1e-6:
-                self.t_neutro[i] = np.inf
+                self.t_neutro[i] = self.t_parada[i] = np.inf
+                self.v_neutro[i] = 0.0
             elif not np.isfinite(self.t_neutro[i]):
                 self.t_neutro[i] = 0.0
+                self.v_neutro[i] = xd[i]
             else:
                 self.t_neutro[i] += dt
+            # giro: a válvula antirricochete dispara quando o motor para (a velocidade
+            # chega a zero ou troca de sinal) e a pressão da frenagem tenta devolvê-lo
+            if np.isfinite(self.t_parada[i]):
+                self.t_parada[i] += dt
+            elif np.isfinite(self.t_neutro[i]) and xd[i]*self.v_neutro[i] <= 0:
+                self.t_parada[i] = 0.0
             pa, pb = self.p[i]
             # vazamento interno entre as câmaras
             q_vaz = self.C_vaz*(pa - pb)
-            # antirricochete do giro: liga as câmaras por um tempo depois do neutro
-            if self.tendao[i] < 0 and self.t_neutro[i] < self.t_ar:
+            # antirricochete do giro: liga as câmaras por t_ar depois da parada
+            if self.tendao[i] < 0 and self.t_parada[i] < self.t_ar:
                 q_vaz += self.G_ar*(pa - pb)
             Qa = -q_vaz - self.Aa[i]*xd[i]                  # entradas líquidas (sem a válvula)
             Qb = +q_vaz + self.Ab[i]*xd[i]

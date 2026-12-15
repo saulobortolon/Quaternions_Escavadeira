@@ -263,7 +263,7 @@
       "queda_pressao_saida": {"valor": 5.0e6, "faixa": [2.0e6, 8.0e6], "nota": "Δp no orifício de saída com o carretel todo aberto e a vazão nominal da função; define a velocidade de descida com carga (lança, braço)"},
       "razao_velocidade_recolhimento": {"valor": 1.3, "faixa": [1.0, 1.6], "nota": "velocidade de recolhimento ÷ de avanço com o carretel todo aberto (a área de entrada do carretel para o lado da haste é menor); tempos típicos de 20 t: abrir a caçamba ~1,3–1,5 vez mais rápido que fechar"},
       "pressao_transicao_orificio": {"valor": 2.0e5, "faixa": [5.0e4, 5.0e5], "nota": "abaixo deste Δp o orifício vira laminar (regularização numérica da raiz quadrada)"},
-      "tempo_antirricochete": {"valor": 1.0, "faixa": [0.5, 2.0], "nota": "s em que a válvula antirricochete do giro liga as duas câmaras depois que a alavanca volta ao neutro"},
+      "tempo_antirricochete": {"valor": 1.0, "faixa": [0.5, 2.0], "nota": "s em que a válvula antirricochete do giro liga as duas câmaras depois que o giro para, com a alavanca no neutro (a válvula real dispara quando a pressão da frenagem tenta devolver o motor)"},
       "condutancia_antirricochete": {"valor": 1.0e-11, "faixa": [3.0e-12, 3.0e-11], "nota": "m³/(s·Pa) entre as câmaras do motor de giro durante a frenagem; dá amortecimento da ordem do crítico"}
     },
     "vazamento_interno": {"valor": 1.0e-13, "faixa": [1.4e-16, 1.0e-12], "fonte": "hydrasim",
