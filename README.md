@@ -72,6 +72,7 @@ modelos/
   escavadeira.xml protótipo genérico (cadeia aberta): teste do RNEA × MuJoCo
 ferramentas/
   fonte_XX_*.py   FONTE de cada notebook (gera as versões colab/ e local/)
+  confere_notebooks.py  confere se colab/ e local/ têm o mesmo texto de células que as fontes (ignora saídas)
   valida_mujoco.py  testes: identidades de Graf e RNEA × MuJoCo (precisão de máquina)
   valida_ficha.py   testes: fichas válidas e modelo × dados publicados
   testa_protecao.py cenários de operação cuidadosa e descuidada × eventos de autodano (nos dois modelos hidráulicos)
@@ -86,11 +87,13 @@ referencias/    estudo crítico das referências e relatórios de validação
 **Para editar um notebook, edite a fonte e regenere as duas versões:**
 
 ```bash
-cd ferramentas && python fonte_01_quaternions.py && python fonte_02_multicorpo.py
+cd ferramentas && for f in fonte_*.py; do python "$f"; done
 ```
 
+Executar um notebook e salvá-lo com as saídas (pelo Colab, por exemplo) não atrapalha: a conferência compara só o texto das células. Mas uma edição feita **no notebook** e não na fonte é apagada na próxima regeneração; o teste automático acusa a diferença.
+
 O teste automático (GitHub Actions) verifica sete coisas:
-- os notebooks estão em dia com as fontes;
+- os notebooks estão em dia com as fontes (texto das células; as saídas de execução não contam);
 - a biblioteca reproduz o MuJoCo;
 - as fichas de máquina são válidas e o modelo gerado confere com os dados publicados;
 - a proteção contra autodano detecta (ou evita) os danos dos cenários de teste;
