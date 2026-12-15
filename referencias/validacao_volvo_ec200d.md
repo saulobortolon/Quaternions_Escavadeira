@@ -25,25 +25,25 @@ Inércia de giro na pose de referência (sem publicação para comparar): 9.59e+
 |---|---|---|---|---|---|---|
 | +7.5 m | 6.0 m | longitudinal | 4180 | 4088 | -2% | hidr. / hidr. |
 | +7.5 m | 6.0 m | transversal | 4180 | 4088 | -2% | hidr. / hidr. |
-| +6.0 m | 6.0 m | longitudinal | 4070 | 4904 | +21% | hidr. / hidr. |
-| +6.0 m | 6.0 m | transversal | 4070 | 4507 | +11% | hidr. / tomb. |
-| +4.5 m | 6.0 m | longitudinal | 4520 | 5272 | +17% | hidr. / hidr. |
+| +6.0 m | 6.0 m | longitudinal | 4070 | 4153 | +2% | hidr. / hidr. |
+| +6.0 m | 6.0 m | transversal | 4070 | 4153 | +2% | hidr. / hidr. |
+| +4.5 m | 6.0 m | longitudinal | 4520 | 4566 | +1% | hidr. / hidr. |
 | +4.5 m | 6.0 m | transversal | 4470 | 4369 | -2% | tomb. / tomb. |
-| +4.5 m | 7.5 m | longitudinal | 4270 | 4835 | +13% | hidr. / hidr. |
+| +4.5 m | 7.5 m | longitudinal | 4270 | 4388 | +3% | hidr. / hidr. |
 | +4.5 m | 7.5 m | transversal | 3120 | 3082 | -1% | tomb. / tomb. |
-| +3.0 m | 4.5 m | longitudinal | 6730 | 7487 | +11% | hidr. / hidr. |
+| +3.0 m | 4.5 m | longitudinal | 6730 | 6599 | -2% | hidr. / hidr. |
 | +3.0 m | 4.5 m | transversal | 6450 | 6254 | -3% | tomb. / tomb. |
-| +3.0 m | 6.0 m | longitudinal | 5250 | 5875 | +12% | hidr. / hidr. |
+| +3.0 m | 6.0 m | longitudinal | 5250 | 5268 | +0% | hidr. / hidr. |
 | +3.0 m | 6.0 m | transversal | 4240 | 4156 | -2% | tomb. / tomb. |
-| +3.0 m | 7.5 m | longitudinal | 4580 | 4742 | +4% | hidr. / tomb. |
+| +3.0 m | 7.5 m | longitudinal | 4580 | 4671 | +2% | hidr. / hidr. |
 | +3.0 m | 7.5 m | transversal | 3030 | 2997 | -1% | tomb. / tomb. |
-| +1.5 m | 4.5 m | longitudinal | 8270 | 8690 | +5% | hidr. / hidr. |
+| +1.5 m | 4.5 m | longitudinal | 8270 | 8079 | -2% | hidr. / hidr. |
 | +1.5 m | 4.5 m | transversal | 5970 | 5810 | -3% | tomb. / tomb. |
-| +1.5 m | 6.0 m | longitudinal | 6030 | 6423 | +7% | hidr. / tomb. |
+| +1.5 m | 6.0 m | longitudinal | 6030 | 6023 | -0% | hidr. / hidr. |
 | +1.5 m | 6.0 m | transversal | 4010 | 3943 | -2% | tomb. / tomb. |
 | +1.5 m | 7.5 m | longitudinal | 4460 | 4631 | +4% | tomb. / tomb. |
 | +1.5 m | 7.5 m | transversal | 2910 | 2896 | -0% | tomb. / tomb. |
-| +0.0 m | 4.5 m | longitudinal | 9140 | 9225 | +1% | hidr. / hidr. |
+| +0.0 m | 4.5 m | longitudinal | 9140 | 8980 | -2% | hidr. / hidr. |
 | +0.0 m | 4.5 m | transversal | 5700 | 5563 | -2% | tomb. / tomb. |
 | +0.0 m | 6.0 m | longitudinal | 6030 | 6253 | +4% | tomb. / tomb. |
 | +0.0 m | 6.0 m | transversal | 3840 | 3793 | -1% | tomb. / tomb. |
@@ -51,24 +51,24 @@ Inércia de giro na pose de referência (sem publicação para comparar): 9.59e+
 | +0.0 m | 7.5 m | transversal | 2830 | 2822 | -0% | tomb. / tomb. |
 | -1.5 m | 3.0 m | longitudinal | 8680 | 9054 | +4% | hidr. / hidr. |
 | -1.5 m | 3.0 m | transversal | 8680 | 9054 | +4% | hidr. / hidr. |
-| -1.5 m | 4.5 m | longitudinal | 9280 | 9028 | -3% | hidr. / hidr. |
+| -1.5 m | 4.5 m | longitudinal | 9280 | 9209 | -1% | hidr. / hidr. |
 | -1.5 m | 6.0 m | longitudinal | 5950 | 6185 | +4% | tomb. / tomb. |
 | -1.5 m | 6.0 m | transversal | 3770 | 3733 | -1% | tomb. / tomb. |
 | -1.5 m | 7.5 m | longitudinal | 4330 | 4535 | +5% | tomb. / tomb. |
 | -1.5 m | 7.5 m | transversal | 2800 | 2808 | +0% | tomb. / tomb. |
 | -3.0 m | 1.5 m | longitudinal | 9580 | 9459 | -1% | hidr. / hidr. |
 | -3.0 m | 1.5 m | transversal | 9580 | 9459 | -1% | hidr. / hidr. |
-| -3.0 m | 3.0 m | longitudinal | 12570 | 11004 | -12% | hidr. / hidr. |
+| -3.0 m | 3.0 m | longitudinal | 12570 | 12520 | -0% | hidr. / hidr. |
 | -3.0 m | 3.0 m | transversal | 10850 | 10327 | -5% | tomb. / tomb. |
-| -3.0 m | 4.5 m | longitudinal | 8750 | 8096 | -7% | hidr. / hidr. |
+| -3.0 m | 4.5 m | longitudinal | 8750 | 8785 | +0% | hidr. / hidr. |
 | -3.0 m | 4.5 m | transversal | 5680 | 5559 | -2% | tomb. / tomb. |
-| -3.0 m | 6.0 m | longitudinal | 5980 | 6035 | +1% | tomb. / hidr. |
+| -3.0 m | 6.0 m | longitudinal | 5980 | 6232 | +4% | tomb. / tomb. |
 | -3.0 m | 6.0 m | transversal | 3790 | 3774 | -0% | tomb. / tomb. |
-| -4.5 m | 3.0 m | longitudinal | 10230 | 8040 | -21% | hidr. / hidr. |
-| -4.5 m | 3.0 m | transversal | 10230 | 8040 | -21% | hidr. / hidr. |
-| -4.5 m | 4.5 m | longitudinal | 7260 | 6010 | -17% | hidr. / hidr. |
+| -4.5 m | 3.0 m | longitudinal | 10230 | 10363 | +1% | hidr. / hidr. |
+| -4.5 m | 3.0 m | transversal | 10230 | 10363 | +1% | hidr. / hidr. |
+| -4.5 m | 4.5 m | longitudinal | 7260 | 7370 | +2% | hidr. / hidr. |
 | -4.5 m | 4.5 m | transversal | 5870 | 5768 | -2% | tomb. / tomb. |
 
-- valores limitados por **tombamento** na tabela: erro médio -0.3%, erro absoluto mediano 2.0% (23 pontos)
-- valores limitados por **hidráulica** na tabela: erro médio +0.9%, erro absoluto mediano 7.0% (22 pontos)
+- valores limitados por **tombamento** na tabela: erro médio -0.2%, erro absoluto mediano 2.1% (23 pontos)
+- valores limitados por **hidráulica** na tabela: erro médio +0.4%, erro absoluto mediano 1.6% (22 pontos)
 - pontos da tabela **fora do alcance** do modelo (ponta do braço): -4.5 m / 5.6 m, -3.0 m / 7.0 m, -1.5 m / 1.5 m, -1.5 m / 7.8 m, +0.0 m / 3.0 m, +0.0 m / 8.3 m, +1.5 m / 8.5 m, +3.0 m / 8.4 m, +4.5 m / 8.0 m, +6.0 m / 7.3 m, +7.5 m / 6.1 m. Nas colunas de alcance máximo o prospecto dá 0,1–0,2 m a mais do que a geometria que reproduz as faixas de trabalho; os pontos junto da máquina pedem o braço mais recolhido do que a faixa ajustada. Os dois casos mostram o que o prospecto não determina.

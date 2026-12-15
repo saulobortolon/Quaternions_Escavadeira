@@ -94,7 +94,7 @@
     },
     "pinos": {
       "pe_lanca":           {"valor": [0.009, 0.756], "fonte": "desenho_prospecto", "nota": "centro da rotação da lança entre as duas poses da pág. 12 (a vista de transporte da pág. 11 dá o mesmo a 4 cm)"},
-      "cil_lanca_base":     {"valor": [0.580, 0.222], "fonte": "desenho_prospecto", "nota": "escondida atrás da cabine: ponto mais próximo dos eixos da haste em três poses, com o curso de 1,235 m entre as poses extremas (fica a ~9 cm dos eixos)"},
+      "cil_lanca_base":     {"valor": [0.497, 0.145], "fonte": "ajuste_prospecto", "nota": "escondida atrás da cabine. O desenho (pág. 12) dá [0,580; 0,222]: ponto mais próximo dos eixos da haste em três poses, com o curso de 1,235 m entre as poses extremas (a ~9 cm dos eixos). Baixada 11 cm para os 22 pontos limitados pela hidráulica da tabela de elevação (erro mediano de 7% para 1,6%), mantendo a faixa de ângulos da lança"},
       "cil_lanca_haste":    {"valor": [1.891, 2.302], "fonte": "desenho_prospecto"},
       "cil_braco_base":     {"valor": [2.729, 2.763], "fonte": "desenho_prospecto"},
       "ponta_lanca":        {"valor": [5.511, 2.230], "fonte": "desenho_prospecto"},
@@ -126,7 +126,7 @@
         "diametro": {"valor": 0.120, "fonte": "prospecto"},
         "diametro_haste": {"valor": 0.085, "faixa": [0.080, 0.090], "fonte": "hydrasim", "nota": "valor da PC200-8"},
         "curso": {"valor": 1.235, "fonte": "prospecto"},
-        "comprimento_recolhido": {"valor": 1.734, "fonte": "desenho_prospecto", "nota": "comprimento na pose de profundidade máxima da pág. 12 (lança toda baixada)"}
+        "comprimento_recolhido": {"valor": 1.803, "fonte": "ajuste_prospecto", "nota": "com a base ajustada à tabela de elevação, comprimento na pose de profundidade máxima da pág. 12 (lança toda baixada); com a base do desenho seria 1,734 m"}
       },
       "braco": {
         "quantidade": {"valor": 1, "fonte": "prospecto"},

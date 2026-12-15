@@ -3,7 +3,8 @@ Reconstrói a geometria e as massas desconhecidas da EC200D a partir do prospect
 (mínimos quadrados). É a fonte "ajuste_prospecto" da ficha volvo_ec200d.json.
 
 Hoje os pinos da ficha vêm dos desenhos do prospecto (ferramentas/mede_prospecto.py),
-e só as massas (etapa D) vêm daqui. As etapas A..C, P e E ficam como exemplo de
+e daqui vêm só as massas (etapa D) e a base do cilindro da lança (etapa E, com a
+haste medida fixa). As etapas A..C e P ficam como exemplo de
 ajuste sem desenho: reproduzem o prospecto com erro de ~3% e, mesmo assim, punham o
 ressalto do cilindro da lança 1,3 m fora do lugar (identificabilidade). Não rode a
 etapa P para a EC200D: ela substituiria os pinos medidos.
@@ -17,7 +18,8 @@ elevação ISO 10567. As etapas:
   B. cilindro do braço: pinos -> curso do prospecto + força ISO 6015 do braço
   C. quadrilátero da caçamba: balancim, biela e pinos -> curso, 175° e força ISO 6015 da caçamba
   D. massas: material rodante e CG da estrutura superior -> pontos da tabela limitados por tombamento
-  E. cilindro da lança: pinos -> curso + pontos da tabela limitados pela hidráulica
+  E. base do cilindro da lança (haste medida fixa, a partir da base do desenho) ->
+     pontos da tabela limitados pela hidráulica, mantendo a faixa de ângulos da lança
 
 A..C são independentes da ficha; D e E usam a ficha atual (rodar nesta ordem e
 copiar os resultados para a ficha entre as etapas). O problema tem mais
@@ -37,6 +39,7 @@ from scipy.optimize import least_squares
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
+BASE_CIL_LANCA_DESENHO = [0.580, 0.222]  # medida no desenho (mede_prospecto.py), referencial do giro
 L1, L2, L3 = 5.7, 2.9, 1.468            # lança, braço (prospecto) e raio da caçamba (ISO 6015)
 P_ALIVIO = 32.4e6
 ALVO = dict(A=9.88, B=9.74, C=6.72, F=9.41, G=6.53, H=3.65)
@@ -280,17 +283,26 @@ def etapa_E():
         return np.array([min(0.87*min((Fmax*(comp(x, q["th"] + 1e-5) - comp(x, q["th"] - 1e-5))[0]/2e-5 - q["bias"])
                                       / (G*q["jz"]), q["cap_b"]), 0.75*q["tomb"]) for q in dados])
     val = np.array([q["val"] for q in dados])
-    x0 = np.r_[g.pinos["cil_lanca_base"], g.pinos["cil_lanca_haste"]]
+    x0 = np.array(BASE_CIL_LANCA_DESENHO)                 # prior: base medida no desenho
+    haste = g.pinos["cil_lanca_haste"]
+
+    def comp_base(x, th):
+        return comp(np.r_[x, haste], th)
+
+    def prev_base(x):
+        return prev(np.r_[x, haste])
 
     def res(x):
-        L = comp(x, ths)
+        L = comp_base(x, ths)
         el = np.gradient(L, ths)
-        return np.r_[(prev(x) - val)/val/0.03, (L.max() - L.min() - 1.235)/0.002, (L.min() - 1.90)/0.08,
-                     np.minimum(el.min() - 0.3, 0)/0.01, (x - x0)/0.4]
+        return np.r_[(prev_base(x) - val)/val/0.03, (L.max() - L.min() - 1.235)/0.002,
+                     np.minimum(el.min() - 0.3, 0)/0.01, (x - x0)/0.10]
     x = least_squares(res, x0).x
-    L = comp(x, ths)
-    e = (prev(x) - val)/val*100
-    print(f'lança: "cil_lanca_base": [{x[0]:.3f}, {x[1]:.3f}], "cil_lanca_haste": [{x[2]:.3f}, {x[3]:.3f}]; '
+    L = comp_base(x, ths)
+    e0 = (prev_base(x0) - val)/val*100
+    e = (prev_base(x) - val)/val*100
+    print(f"  base do desenho {x0}: erro mediano {np.median(np.abs(e0)):.1f}%, máximo {np.abs(e0).max():.1f}%")
+    print(f'lança: "cil_lanca_base": [{x[0]:.3f}, {x[1]:.3f}] (desloc. {np.linalg.norm(x - x0):.3f} m); '
           f"recolhido {L.min():.3f} m, curso {L.max() - L.min():.3f} m")
     print(f"  {len(val)} pontos hidráulicos: erro absoluto mediano {np.median(np.abs(e)):.1f}%, máximo {np.abs(e).max():.1f}%")
 

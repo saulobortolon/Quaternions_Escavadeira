@@ -73,6 +73,7 @@ def pedras(modo, ficha, local):
     r["girou"] = dist()
     correr(m, d, c, 3.0, [0, 0, 0, -1])
     r["abriu"] = dist()
+    correr(m, d, c, 1.0, [0, 0, 0, 0])                 # tempo para as pedras chegarem ao chão
     r["z_final"] = d.xpos[ids][:, 2]
     return r
 

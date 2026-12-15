@@ -123,7 +123,7 @@ O protótipo da Seção 1 tem números "típicos da classe". Para treinar operad
 
 O prospecto **não** traz uma tabela com o que um modelo dinâmico precisa: posições dos pinos, centros de massa, inércias. Traz duas coisas que ajudam:
 - **desenhos em escala**: o desenho das faixas de trabalho é vetorial, sobre uma grade de 1 m, e os furos dos pinos são círculos do PDF. Os pinos da lança e do braço foram **medidos** nele (`ferramentas/mede_prospecto.py`), com incerteza de uns 2 cm; o pé da lança e a base do cilindro da lança ficam atrás da cabine e saem da geometria de duas poses;
-- **resultados** que dependem da geometria e das massas: faixas de trabalho, forças de escavação, cursos dos cilindros e a tabela de capacidade de elevação. Com os pinos medidos, eles viram **verificação independente**.
+- **resultados** que dependem da geometria e das massas: faixas de trabalho, forças de escavação, cursos dos cilindros e a tabela de capacidade de elevação. Com os pinos medidos, eles viram **verificação independente**, com uma exceção: a base do cilindro da lança, escondida e mal determinada pelo desenho, foi baixada 11 cm para acertar os pontos da tabela de elevação limitados pela hidráulica (Seção 6).
 
 A ficha guarda cada número com sua **fonte** e sua **faixa** plausível:
 
@@ -232,7 +232,7 @@ nb.md(r"""
 nb.md(r"""
 ## 4. Faixas de trabalho e identificabilidade
 
-Os pinos foram **medidos** no desenho do prospecto; só o quadrilátero da caçamba foi retocado (até 6 cm) para dar o giro de 175° e a força ISO 6015 da caçamba. A figura mostra todas as posições alcançáveis pelo dente, combinando os cursos dos três cilindros.
+Os pinos foram **medidos** no desenho do prospecto. Dois retoques: o quadrilátero da caçamba (até 6 cm), para dar o giro de 175° e a força ISO 6015 da caçamba, e a base do cilindro da lança (11 cm), pela tabela de elevação (Seção 6). A figura mostra todas as posições alcançáveis pelo dente, combinando os cursos dos três cilindros.
 """)
 nb.code(r"""
 v = Validador(f)
@@ -320,6 +320,8 @@ ax[1].set_title("Erro por ponto"); plt.tight_layout(); plt.show()
 print(f"erro absoluto mediano: {np.median(np.abs(erro)):.1f}% em {len(erro)} pontos")
 """)
 nb.md(r"""
+**Um dado usado, outro conferido.** Os 23 pontos limitados por tombamento são verificação independente: só as massas foram ajustadas a eles. Os 22 pontos limitados pela hidráulica **foram usados** para posicionar a base do cilindro da lança, que fica atrás da cabine e o desenho deixa incerta em uns 10 cm. Com a base do desenho, o erro mediano desses pontos era de 7% (máximo de 21%, e em quatro pontos o limite apontado era o errado); com a base baixada 11 cm, ficou em 1,6%, e o limite (hidráulica ou tombamento) passou a coincidir com o do prospecto em quase todos os pontos. A faixa de ângulos da lança não mudou: o comprimento recolhido do cilindro foi refeito para a nova base.
+
 Com o implemento **de lado**, a linha de tombamento fica mais perto (meia bitola, 1,1 m, contra metade do comprimento em contato, 1,7 m) e a capacidade cai: é o lado perigoso.
 
 🟢 **Exercício 6.1.** Para o ponto (6 m, 1,5 m), calcule a carga de tombamento **de lado** e compare.

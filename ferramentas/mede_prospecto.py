@@ -14,6 +14,9 @@ confirma a identificação dos pinos.
   * base do cilindro da lança: também escondida; é o ponto mais próximo dos
     eixos da haste do cilindro em três poses (duas da pág. 12 e a de transporte
     da pág. 11), com o curso do prospecto (1,235 m) entre as poses extremas.
+    A ficha usa esse ponto baixado 11 cm (ajuste aos pontos hidráulicos da
+    tabela de elevação, ferramentas/ajusta_geometria.py etapa E, com a haste
+    fixa), e por isso o relatório difere dela nesse pino e no recolhido.
   * vista de transporte (pág. 11): conferência independente do pé da lança.
 
 O que o desenho não fixa sai das poses desenhadas: os comprimentos recolhidos
